@@ -101,7 +101,11 @@ def check(
 
     text = f"{job.title}\n{job.location}\n{job.description}"
     if mode == "onsite":
-        if not _has_ncr_city(job.location, profile):
+        # A blank location falls back to the title and description; a stated location is authoritative.
+        place = (
+            job.location if job.location.strip() else f"{job.title}\n{job.description}"
+        )
+        if not _has_ncr_city(place, profile):
             reasons.add("onsite_outside_ncr")
         if VISA_RE.search(job.description) and not _india_located(
             job.location, profile

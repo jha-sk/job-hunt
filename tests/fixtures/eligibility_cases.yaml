@@ -625,3 +625,29 @@
     salary_text: "$100k-$120k"
   expect: ELIGIBLE
   reasons: []
+
+- name: onsite_ncr_city_only_in_description
+  job:
+    id: "g-01"
+    source: "fixture"
+    company: "Cinder Robotics"
+    title: "Backend Engineer"
+    url: "https://example.com/jobs/g-01"
+    location: ""
+    description: "Onsite in Gurugram. Build warehouse routing services in Go."
+    salary_text: "₹20-26 LPA"
+  expect: ELIGIBLE
+  reasons: []
+
+- name: onsite_non_ncr_location_beats_description_ncr_mention
+  job:
+    id: "g-02"
+    source: "fixture"
+    company: "Quarry Systems"
+    title: "Backend Engineer"
+    url: "https://example.com/jobs/g-02"
+    location: "Pune"
+    description: "Hybrid role, two days a week at our Gurugram office. Python services."
+    salary_text: "₹20-28 LPA"
+  expect: INELIGIBLE
+  reasons: [onsite_outside_ncr]
