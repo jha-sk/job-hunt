@@ -4,6 +4,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 
+from jobhunt.dedupe import key as default_dedupe_key
 from jobhunt.models import Job
 
 SCHEMA = """
@@ -54,7 +55,7 @@ class Store:
     def __init__(
         self,
         path: Path,
-        dedupe_key: Callable[[Job], str] = lambda j: j.id,
+        dedupe_key: Callable[[Job], str] = default_dedupe_key,
     ):
         self._conn = sqlite3.connect(path)
         self._conn.execute("PRAGMA journal_mode=WAL")

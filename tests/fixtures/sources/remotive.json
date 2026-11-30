@@ -1,0 +1,73 @@
+{
+ "00-warning": "Remotive main domain moved to remotive.com ! Please make your API calls on remotive.com/api/remote-jobs instead of remotive.io now ;) Legacy endpoint remotive.io/api/remote-jobs will be terminated in June 2022. Thank you!",
+ "0-legal-notice": "Legal warning - Hey, thanks for using Remotive's API, we appreciate it! Please note that API documentation and access is granted so that developers can share our jobs further. Please do not submit Remotive jobs to third Party websites, including but not limited to: Jooble, Neuvoo, Google Jobs, LinkedIn Jobs. Please link back to the URL found on Remotive AND mention Remotive as a source in order to Remotive to get traffic from your listing. If you don't do that, we'll terminate your API access, sorry! Jobs displayed are delayed by 24 hours, the goal being that jobs are attributed to Remotive on various platforms. Displaying our jobs in order to collect signups/email addresses to show a listing constitutes a breach of our terms of services. We offer a private, paid-for API, please email us at hello(at)remotive(dot)io for more information (starting budget is $5k/mo). Please find out terms of services on https://remotive.com/api-documentation. Please note that there is absolutely no need to request Remotive Job data too frequently. Typically, you only need to GET Remotive job data through this API a couple of times a day (we advise max. 4 times a day). Our data is not changing much faster than that anyway. Note that excessive requests will be blocked. Many thanks (Rodolphe & the Remotive team!)",
+ "job-count": 15,
+ "total-job-count": 15,
+ "jobs": [
+  {
+   "id": 2091212,
+   "url": "https://remotive.com/remote-jobs/software-dev/shared-job-1",
+   "title": "Applied AI Engineer, Enterprise AI",
+   "company_name": "GitLab Inc.",
+   "company_logo": "https://remotive.com/job/2091212/logo",
+   "category": "Customer Service",
+   "tags": [
+    "api",
+    "CSS",
+    "html",
+    "javascript",
+    "saas",
+    "onboarding",
+    "responsive"
+   ],
+   "job_type": "full_time",
+   "publication_date": "2026-11-25T11:26:35",
+   "candidate_required_location": "Remote, India",
+   "salary": "",
+   "description": "<p style=\"padding: 0px; font-style: normal; font-variant: normal; font-language-override: normal; font-kerning: auto; font-optical-sizing: auto; font-feature-settings: normal; font-variation-settings: normal; font-stretch: normal; line-height: 1.714; color: #292a2e; white-space: pre-wrap;\"><strong>You know SaaS. You like helping people get it right. And you'd rather have a real conversation than a hard sell.</strong></p>\n<p style=\"margin: 0.75rem 0px 0px; padding: 0px; font-style: normal; font-variant: normal; font-language-override: normal; font-kerning: auto; font-optical-sizing: auto; font-feature-settings: normal; font-variation-settings: normal; font-stretch: normal; line-height: 1.714; color: #292a2e; white-space: pre-wrap;\">Do you speak German natively and want to help organisations get the most from a world-class SaaS platform? Then this might be the role you're looking for.</p>\n<p style=\"margin: 0.75rem 0px 0px; padding: 0px; font-style: normal; font-variant: normal; font-language-override: normal; font-kerning: auto; font-optical-sizing: auto; font-feature-settings: normal; font-variation-settings: normal; font-stretch: normal; line-height: 1.714; color: #292a2e; white-space: pre-wrap;\">Join a lean-by-design, globally recognised B2B SaaS company as the German-speaking specialist for our DACH+ markets. No cold calling, no quotas — just meaningful conversations that help interested people discover how our software makes their work easier, then supporting them brillian",
+   "company_logo_url": "https://remotive.com/job/2091212/logo"
+  },
+  {
+   "id": 2091179,
+   "url": "https://remotive.com/remote-jobs/software-development/wordpress-theme-plugin-developer-2091179",
+   "title": "WordPress Theme & Plugin Developer",
+   "company_name": "Steward Web Development",
+   "company_logo": "https://remotive.com/job/2091179/logo",
+   "category": "Software Development",
+   "tags": [
+    "fullstack",
+    "wordpress",
+    "OOP",
+    "themes"
+   ],
+   "job_type": "contract",
+   "publication_date": "2026-11-24T10:31:32",
+   "candidate_required_location": "Americas, LATAM, Canada, USA timezones",
+   "salary": "$57K - $67K",
+   "description": "<p style=\"--tw-border-spacing-x: 0; --tw-border-spacing-y: 0; --tw-translate-x: 0; --tw-translate-y: 0; --tw-rotate: 0; --tw-skew-x: 0; --tw-skew-y: 0; --tw-scale-x: 1; --tw-scale-y: 1; --tw-scroll-snap-strictness: proximity; --tw-ring-offset-width: 0px; --tw-ring-offset-color: #fff; --tw-ring-color: rgb(46 144 250 / .5); --tw-ring-offset-shadow: 0 0 #0000; --tw-ring-shadow: 0 0 #0000; --tw-shadow: 0 0 #0000; --tw-shadow-colored: 0 0 #0000; border-color: #e5e7eb; margin: 0px 0px 1rem; color: #344054;\"><span style=\"--tw-border-spacing-x: 0; --tw-border-spacing-y: 0; --tw-translate-x: 0; --tw-translate-y: 0; --tw-rotate: 0; --tw-skew-x: 0; --tw-skew-y: 0; --tw-scale-x: 1; --tw-scale-y: 1; --tw-scroll-snap-strictness: proximity; --tw-ring-offset-width: 0px; --tw-ring-offset-color: #fff; --tw-ring-color: rgb(46 144 250 / .5); --tw-ring-offset-shadow: 0 0 #0000; --tw-ring-shadow: 0 0 #0000; --tw-shadow: 0 0 #0000; --tw-shadow-colored: 0 0 #0000; border-color: #e5e7eb; font-weight: bolder;\"><span style=\"--tw-border-spacing-x: 0; --tw-border-spacing-y: 0; --tw-translate-x: 0; --tw-translate-y: 0; --tw-rotate: 0; --tw-skew-x: 0; --tw-skew-y: 0; --tw-scale-x: 1; --tw-scale-y: 1; --tw-scroll-snap-strictness: proximity; --tw-ring-offset-width: 0px; --tw-ring-offset-color: #fff; --tw-ring-color: rgb(46 144 250 / .5); --tw-ring-offset-shadow: 0 0 #0000; --tw-ring-shadow: 0 0 #0000; --tw-shadow: 0 0 #0000; --tw-shadow-colored: 0 0 #0000; border-color: #e5e7eb; font-weight: bolder;\">About t"
+  },
+  {
+   "id": 2091177,
+   "url": "https://remotive.com/remote-jobs/all-others/content-reviewer-united-states-2091177",
+   "title": "Content Reviewer - United States",
+   "company_name": "TELUS Digital",
+   "company_logo": "https://remotive.com/job/2091177/logo",
+   "category": "All others",
+   "tags": [
+    "android",
+    "ios",
+    "social media",
+    "teaching",
+    "AI/ML",
+    "research",
+    "responsive"
+   ],
+   "job_type": "part_time",
+   "publication_date": "2026-11-19T14:58:42",
+   "candidate_required_location": "USA",
+   "salary": "$14/hour",
+   "description": "<p style=\"--tw-border-spacing-x: 0; --tw-border-spacing-y: 0; --tw-translate-x: 0; --tw-translate-y: 0; --tw-rotate: 0; --tw-skew-x: 0; --tw-skew-y: 0; --tw-scale-x: 1; --tw-scale-y: 1; --tw-scroll-snap-strictness: proximity; --tw-ring-offset-width: 0px; --tw-ring-offset-color: #fff; --tw-ring-color: rgb(59 130 246 / .5); --tw-ring-offset-shadow: 0 0 #0000; --tw-ring-shadow: 0 0 #0000; --tw-shadow: 0 0 #0000; --tw-shadow-colored: 0 0 #0000; border-color: #e5e7eb; cursor: text; padding: 0px; counter-reset: list-1 0 list-2 0 list-3 0 list-4 0 list-5 0 list-6 0 list-7 0 list-8 0 list-9 0;\"><span style=\"--tw-border-spacing-x: 0; --tw-border-spacing-y: 0; --tw-translate-x: 0; --tw-translate-y: 0; --tw-rotate: 0; --tw-skew-x: 0; --tw-skew-y: 0; --tw-scale-x: 1; --tw-scale-y: 1; --tw-scroll-snap-strictness: proximity; --tw-ring-offset-width: 0px; --tw-ring-offset-color: #fff; --tw-ring-color: rgb(59 130 246 / .5); --tw-ring-offset-shadow: 0 0 #0000; --tw-ring-shadow: 0 0 #0000; --tw-shadow: 0 0 #0000; --tw-shadow-colored: 0 0 #0000; border-color: #e5e7eb; background-color: transparent;\">Every search represents someone seeking reliable information. They depend on search results being accurate, trustworthy, and relevant to their local context. But search engines only learn to return trustworthy information if human evaluators with deep research expertise and cultural knowledge verify and correct them. Your linguistic precision, fact-checking rigor, and understanding of how your cultur",
+   "company_logo_url": "https://remotive.com/job/2091177/logo"
+  }
+ ]
+}
