@@ -91,3 +91,18 @@ async def test_fetch_fx_reads_rates_from_response():
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
         assert await fetch_fx(client) == {"USD": 1.0, "INR": 90.0}
+
+
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        ("18-24 LPA", PayRange(1.8e6, 2.4e6, "INR", "year")),
+        ("₹18-24 LPA (FY 2026-27)", PayRange(1.8e6, 2.4e6, "INR", "year")),
+        ("₹18-24 LPA FY2026-27", PayRange(1.8e6, 2.4e6, "INR", "year")),
+        ("₹15 to 20 LPA", PayRange(1.5e6, 2.0e6, "INR", "year")),
+        ("$80k (₹70 LPA)", PayRange(80000, 80000, "USD", "year")),
+        ("₹1-2 crore", PayRange(1e7, 2e7, "INR", "year")),
+    ],
+)
+def test_parse_units_years_and_ranges(text, expected):
+    assert parse_salary(text) == expected

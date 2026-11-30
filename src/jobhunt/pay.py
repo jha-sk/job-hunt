@@ -37,10 +37,18 @@ class PayRange:
 
 
 _NUMBER = re.compile(
-    r"(\d+(?:,\d+)*(?:\.\d+)?)\s*(?:(LPA|lakhs?|L|k|Cr)(?![A-Za-z]))?",
+    r"(\d+(?:,\d+)*(?:\.\d+)?)\s*(?:(LPA|lakhs?|L|k|crore|Cr)(?![A-Za-z]))?",
     re.IGNORECASE,
 )
-_UNIT = {"lpa": LAKH, "lakh": LAKH, "lakhs": LAKH, "l": LAKH, "k": 1e3, "cr": 1e7}
+_UNIT = {"lpa": LAKH, "lakh": LAKH, "lakhs": LAKH, "l": LAKH, "k": 1e3, "cr": 1e7, "crore": 1e7}
+_INR_UNITS = {"lpa", "lakh", "lakhs", "l", "cr", "crore"}  # units that only make sense in INR
+_PARENS = re.compile(r"\([^)]*\)")
+# Year-like tokens (optionally a FY range such as "2026-27") that carry no pay unit.
+_YEAR = re.compile(
+    r"\b(?:FY\s*)?(?:19|20)\d{2}(?:\s*[-–/]\s*\d{2,4})?\b"
+    r"(?!\s*(?:LPA|lakhs?|crore|Cr|L|k)\b)",
+    re.IGNORECASE,
+)
 _CURRENCY = [
     ("INR", re.compile(r"₹|\b(?:rs|inr)\b", re.IGNORECASE)),
     ("USD", re.compile(r"\$|\busd\b", re.IGNORECASE)),
@@ -52,14 +60,22 @@ _CURRENCY = [
 def parse_salary(text: str | None) -> PayRange | None:
     if not text:
         return None
-    numbers = [(float(m.group(1).replace(",", "")), m.group(2)) for m in _NUMBER.finditer(text)]
-    if not numbers:
+    # Blank out parenthesised notes and year tokens, keeping offsets, so they yield no numbers.
+    clean = _YEAR.sub(lambda m: " " * len(m.group()), _PARENS.sub(lambda m: " " * len(m.group()), text))
+    matches = list(_NUMBER.finditer(clean))
+    if not matches:
         return None
-    currency = next((code for code, pat in _CURRENCY if pat.search(text)), None)
-    if currency is None:
-        return None
+    numbers = [(float(m.group(1).replace(",", "")), m.group(2)) for m in matches]
+    # Pick the currency mentioned closest to the first number.
+    first = matches[0].start()
+    candidates = [(abs(m.start() - first), code) for code, pat in _CURRENCY for m in pat.finditer(clean)]
+    currency = min(candidates)[1] if candidates else None
     # A unit given once ("18-24 LPA") applies to every number that lacks one.
     unit = next((u for _, u in reversed(numbers) if u), None)
+    if currency is None:
+        if unit is None or unit.lower() not in _INR_UNITS:
+            return None
+        currency = "INR"
     scale = _UNIT[unit.lower()] if unit else 1.0
     values = sorted(v * scale for v, _ in numbers)
     if re.search(r"hour|/\s*h(?:r)?\b", text, re.IGNORECASE):
