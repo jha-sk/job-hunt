@@ -57,6 +57,7 @@ def render_digest(summary, secrets: list[str] | tuple[str, ...] = ()) -> str:
         status_line=status_line(summary),
         eligible=[r for r in rows if r.eligibility == Eligibility.ELIGIBLE],
         stretch=[r for r in rows if r.eligibility == Eligibility.STRETCH],
+        prescreened=getattr(summary, "prescreened", None) or [],
         scrub=scrub,
     )
 

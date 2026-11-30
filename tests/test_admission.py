@@ -218,3 +218,24 @@ def test_admitted_path_honours_data_dir_env(monkeypatch, tmp_path):
     assert paths.admitted_path() == tmp_path / "state" / "admitted.json"
     monkeypatch.delenv("JOBHUNT_DATA_DIR")
     assert paths.data_dir() == Path("data-private")
+
+
+def _stub_run_admission(monkeypatch, admitted: list[str]):
+    from jobhunt.evals import admission
+
+    async def fake(router_cfg, tier, *, out_path=None, **kw):
+        out_path.write_text(json.dumps({"A": [], "B": admitted, "results": {}}))
+        return {}
+
+    monkeypatch.setattr(admission, "run_admission", fake)
+    return admission
+
+
+def test_main_exits_1_when_tier_has_no_admitted_models(tmp_path, monkeypatch):
+    admission = _stub_run_admission(monkeypatch, [])
+    assert admission.main(["--tier", "B", "--out", str(tmp_path / "a.json")]) == 1
+
+
+def test_main_exits_0_when_a_model_is_admitted(tmp_path, monkeypatch):
+    admission = _stub_run_admission(monkeypatch, ["m1"])
+    assert admission.main(["--tier", "B", "--out", str(tmp_path / "a.json")]) == 0

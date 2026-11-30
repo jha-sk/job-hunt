@@ -28,4 +28,16 @@ th,td{border-bottom:1px solid #ddd;padding:6px;text-align:left;vertical-align:to
 {% if eligible %}{{ table(eligible) }}{% else %}<p>None today.</p>{% endif %}
 <h2>Stretch</h2>
 {% if stretch %}{{ table(stretch) }}{% else %}<p>None today.</p>{% endif %}
+{% if prescreened %}
+<h2>Pre-screened — not yet scored</h2>
+<p>Passed the regex eligibility screen but were deferred this run (no extraction or fit score yet); not ranked.</p>
+<table><tr><th>Company</th><th>Title</th><th>Location</th><th>Eligibility</th></tr>
+{% for p in prescreened %}<tr>
+<td>{{ scrub(p.job.company) }}</td>
+<td><a href="{{ scrub(p.job.url) }}">{{ scrub(p.job.title) }}</a><br>{{ scrub(p.job.url) }}</td>
+<td>{{ scrub(p.job.location or "-") }}</td>
+<td>{{ p.eligibility.value }}{% if p.reasons %}<br>{{ scrub(p.reasons | join(", ")) }}{% endif %}</td>
+</tr>{% endfor %}
+</table>
+{% endif %}
 </body></html>

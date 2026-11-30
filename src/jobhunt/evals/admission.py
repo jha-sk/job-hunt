@@ -169,8 +169,12 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--config", type=Path, default=MODELS_CFG)
     ap.add_argument("--out", type=Path, default=None)
     args = ap.parse_args(argv)
-    _print_table(asyncio.run(run_admission(args.config, args.tier, out_path=args.out)))
-    return 0
+    out = args.out or admitted_path()
+    _print_table(asyncio.run(run_admission(args.config, args.tier, out_path=out)))
+    admitted = json.loads(out.read_text()).get(args.tier, [])
+    if not admitted:
+        print(f"no admitted models in tier {args.tier}")
+    return 0 if admitted else 1
 
 
 if __name__ == "__main__":

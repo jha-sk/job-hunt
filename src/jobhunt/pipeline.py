@@ -60,6 +60,13 @@ class RankedJob:
 
 
 @dataclass
+class PreScreened:
+    job: Job
+    eligibility: Eligibility
+    reasons: list[str]
+
+
+@dataclass
 class RunSummary:
     per_source: dict[str, SourceResult]
     counts: dict[str, int]
@@ -73,6 +80,7 @@ class RunSummary:
     ranked_all: list[RankedJob] = field(default_factory=list)
     budget_hit: bool = False
     deferred_reasons: dict[str, int] = field(default_factory=dict)
+    prescreened: list[PreScreened] = field(default_factory=list)  # deferred this run, not yet scored
 
 
 def freshness(job: Job, now: datetime) -> float:
@@ -244,17 +252,21 @@ async def run(cfg: RunConfig) -> RunSummary:
 
     # 4. eligibility
     queue: list[Job] = []
+    screen: dict[str, tuple[Eligibility, list[str]]] = {}
+    deferred_jobs: list[Job] = []
     rescue: list[Job] = []  # ineligible on location only; extraction facts may overturn that
     for job in new:
         verdict, reasons = check(job, profile, fx)
         counts[verdict.value.lower()] += 1
         store.save_score(job.id, verdict, reasons, None, {})
+        screen[job.id] = (verdict, reasons)
         if verdict != Eligibility.INELIGIBLE:
             queue.append(job)
         elif rescuable(reasons):
             rescue.append(job)
     for job in requeued:
         verdict, reasons = check(job, profile, fx)
+        screen[job.id] = (verdict, reasons)
         if verdict != Eligibility.INELIGIBLE:
             queue.append(job)
         elif rescuable(reasons):
@@ -264,8 +276,13 @@ async def run(cfg: RunConfig) -> RunSummary:
     queue = _newest_first(queue) + _newest_first(rescue)
     requeued_set = set(requeued_ids)
 
+    rescue_ids = {j.id for j in rescue}
+
     def defer_all(jobs: list[Job], reason: str) -> None:
+        # Rescue jobs are ineligible on regex; dropping them beats parking thousands for later.
+        jobs = [j for j in jobs if j.id not in rescue_ids]
         for j in jobs:
+            deferred_jobs.append(j)
             store.defer(j.id, "B", reason)
         counts["deferred"] += len(jobs)
         deferred_reasons[reason] = deferred_reasons.get(reason, 0) + len(jobs)
@@ -321,6 +338,12 @@ async def run(cfg: RunConfig) -> RunSummary:
         r for r in ranked if r.eligibility == Eligibility.STRETCH
     ][: cfg.top_n]
 
+    prescreened = [
+        PreScreened(j, *screen[j.id])
+        for want in (Eligibility.ELIGIBLE, Eligibility.STRETCH)
+        for j in _newest_first([j for j in deferred_jobs if screen[j.id][0] == want])[: cfg.top_n]
+    ]
+
     summary = RunSummary(
         per_source=report.per_source,
         counts=counts,
@@ -334,6 +357,7 @@ async def run(cfg: RunConfig) -> RunSummary:
         ranked_all=ranked,
         budget_hit=budget_hit,
         deferred_reasons=deferred_reasons,
+        prescreened=prescreened,
     )
 
     # 9. digest (always saved to logs/; emailed unless dry run)

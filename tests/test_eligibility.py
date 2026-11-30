@@ -113,3 +113,11 @@ def test_rescuable_only_for_location_reasons():
     assert not rescuable(["onsite_outside_ncr", "years_over"])
     assert not rescuable(["pay_unknown"])
     assert not rescuable([])
+
+
+def test_recheck_onsite_city_outside_ncr_is_ineligible():
+    job = _job(location="", remote=None, description="Onsite role.")
+    v, r = recheck(job, _facts(remote_scope="onsite", onsite_city="Bangalore"), PROFILE, FX)
+    assert v == Eligibility.INELIGIBLE and "onsite_outside_ncr" in r
+    v, r = recheck(job, _facts(remote_scope="onsite", onsite_city="Noida"), PROFILE, FX)
+    assert "onsite_outside_ncr" not in r

@@ -489,7 +489,7 @@
   expect: ELIGIBLE
   reasons: [pay_unknown]
 
-- name: location_unclear_bengaluru_no_mode
+- name: bengaluru_location_is_onsite_signal
   job:
     id: "l-01"
     source: "fixture"
@@ -499,8 +499,8 @@
     location: "Bengaluru, Karnataka"
     description: "Backend services in Go and PostgreSQL. Join the core platform team."
     salary_text: "₹20-26 LPA"
-  expect: ELIGIBLE
-  reasons: [location_unclear]
+  expect: INELIGIBLE
+  reasons: [onsite_outside_ncr]
 
 - name: location_unclear_empty_location
   job:
@@ -651,3 +651,344 @@
     salary_text: "₹20-28 LPA"
   expect: INELIGIBLE
   reasons: [onsite_outside_ncr]
+
+# Live end-to-end evidence rows (exact location strings from the real run).
+
+- name: e2e_openai_sf
+  job:
+    id: "x-openai_sf"
+    source: "fixture"
+    company: "openai"
+    title: "Full Stack Software Engineer"
+    url: "https://example.com/jobs/openai_sf"
+    location: "San Francisco"
+    description: "Build services."
+  expect: INELIGIBLE
+  reasons: [onsite_outside_ncr, pay_unknown]
+
+- name: e2e_robinhood_menlo_park
+  job:
+    id: "x-robinhood_menlo_park"
+    source: "fixture"
+    company: "Robinhood"
+    title: "Software Engineer, Backend"
+    url: "https://example.com/jobs/robinhood_menlo_park"
+    location: "Menlo Park, CA; New York, NY"
+    description: "Build services."
+  expect: INELIGIBLE
+  reasons: [onsite_outside_ncr, pay_unknown]
+
+- name: e2e_asana_warsaw
+  job:
+    id: "x-asana_warsaw"
+    source: "fixture"
+    company: "Asana"
+    title: "Fullstack Engineer"
+    url: "https://example.com/jobs/asana_warsaw"
+    location: "Warsaw"
+    description: "Build services."
+  expect: INELIGIBLE
+  reasons: [onsite_outside_ncr, pay_unknown]
+
+- name: e2e_figma_tel_aviv
+  job:
+    id: "x-figma_tel_aviv"
+    source: "fixture"
+    company: "Figma"
+    title: "Software Engineer"
+    url: "https://example.com/jobs/figma_tel_aviv"
+    location: "Tel Aviv, Israel"
+    description: "Build services."
+  expect: INELIGIBLE
+  reasons: [onsite_outside_ncr, pay_unknown]
+
+- name: e2e_gitlab_bangalore
+  job:
+    id: "x-gitlab_bangalore"
+    source: "fixture"
+    company: "GitLab"
+    title: "Intermediate Backend Engineer"
+    url: "https://example.com/jobs/gitlab_bangalore"
+    location: "Bangalore, India"
+    description: "Build services."
+  expect: INELIGIBLE
+  reasons: [onsite_outside_ncr, pay_unknown]
+
+- name: e2e_ramp_remote_us
+  job:
+    id: "x-ramp_remote_us"
+    source: "fixture"
+    company: "ramp"
+    title: "Software Engineer, Backend"
+    url: "https://example.com/jobs/ramp_remote_us"
+    location: "Remote (US)"
+    remote: true
+    description: "Build services."
+  expect: INELIGIBLE
+  reasons: [pay_unknown, remote_region_restricted]
+
+- name: e2e_coinbase_remote_usa
+  job:
+    id: "x-coinbase_remote_usa"
+    source: "fixture"
+    company: "Coinbase"
+    title: "Software Engineer"
+    url: "https://example.com/jobs/coinbase_remote_usa"
+    location: "Remote - USA"
+    remote: true
+    description: "Build services."
+  expect: INELIGIBLE
+  reasons: [pay_unknown, remote_region_restricted]
+
+- name: e2e_linear_north_america
+  job:
+    id: "x-linear_north_america"
+    source: "fixture"
+    company: "linear"
+    title: "Product Engineer"
+    url: "https://example.com/jobs/linear_north_america"
+    location: "North America"
+    description: "Build services."
+  expect: INELIGIBLE
+  reasons: [onsite_outside_ncr, pay_unknown]
+
+- name: e2e_linear_north_america_remote
+  job:
+    id: "x-linear_north_america_remote"
+    source: "fixture"
+    company: "linear"
+    title: "Product Engineer"
+    url: "https://example.com/jobs/linear_north_america_remote"
+    location: "North America"
+    remote: true
+    description: "Build services."
+  expect: INELIGIBLE
+  reasons: [pay_unknown, remote_region_restricted]
+
+- name: e2e_scale_multi_country
+  job:
+    id: "x-scale_multi_country"
+    source: "fixture"
+    company: "Scale AI"
+    title: "SWE Fellow"
+    url: "https://example.com/jobs/scale_multi_country"
+    location: "Canada; United Kingdom; United States"
+    description: "Build services."
+  expect: INELIGIBLE
+  reasons: [onsite_outside_ncr, pay_unknown]
+
+- name: e2e_scale_multi_country_remote
+  job:
+    id: "x-scale_multi_country_remote"
+    source: "fixture"
+    company: "Scale AI"
+    title: "SWE Fellow"
+    url: "https://example.com/jobs/scale_multi_country_remote"
+    location: "Remote - Canada; United Kingdom; United States"
+    remote: true
+    description: "Build services."
+  expect: INELIGIBLE
+  reasons: [pay_unknown, remote_region_restricted]
+
+- name: e2e_pinterest_remote_us
+  job:
+    id: "x-pinterest_remote_us"
+    source: "fixture"
+    company: "Pinterest"
+    title: "University Grad SWE 2027 (USA)"
+    url: "https://example.com/jobs/pinterest_remote_us"
+    location: "San Francisco, CA, US; Remote, US"
+    description: "Build services."
+  expect: INELIGIBLE
+  reasons: [pay_unknown, remote_region_restricted]
+
+- name: e2e_remote_uk_suffix
+  job:
+    id: "x-remote_uk_suffix"
+    source: "fixture"
+    company: "Acme"
+    title: "Software Engineer"
+    url: "https://example.com/jobs/remote_uk_suffix"
+    location: "Remote UK"
+    remote: true
+    description: "Build services."
+  expect: INELIGIBLE
+  reasons: [pay_unknown, remote_region_restricted]
+
+- name: e2e_remote_emea
+  job:
+    id: "x-remote_emea"
+    source: "fixture"
+    company: "Acme"
+    title: "Software Engineer"
+    url: "https://example.com/jobs/remote_emea"
+    location: "Remote EMEA"
+    remote: true
+    description: "Build services."
+  expect: INELIGIBLE
+  reasons: [pay_unknown, remote_region_restricted]
+
+- name: e2e_us_remote_prefix
+  job:
+    id: "x-us_remote_prefix"
+    source: "fixture"
+    company: "Acme"
+    title: "Software Engineer"
+    url: "https://example.com/jobs/us_remote_prefix"
+    location: "US Remote"
+    remote: true
+    description: "Build services."
+  expect: INELIGIBLE
+  reasons: [pay_unknown, remote_region_restricted]
+
+- name: e2e_bare_europe
+  job:
+    id: "x-bare_europe"
+    source: "fixture"
+    company: "Acme"
+    title: "Software Engineer"
+    url: "https://example.com/jobs/bare_europe"
+    location: "Europe"
+    description: "Build services."
+  expect: INELIGIBLE
+  reasons: [onsite_outside_ncr, pay_unknown]
+
+- name: e2e_mongodb_se3_gurugram
+  job:
+    id: "x-mongodb_se3_gurugram"
+    source: "fixture"
+    company: "MongoDB"
+    title: "Software Engineer 3 - Enterprise Architecture"
+    url: "https://example.com/jobs/mongodb_se3_gurugram"
+    location: "Gurugram"
+    description: "Build services."
+  expect: INELIGIBLE
+  reasons: [pay_unknown, title_excluded]
+
+- name: e2e_sde_iii_title
+  job:
+    id: "x-sde_iii_title"
+    source: "fixture"
+    company: "Acme"
+    title: "SDE-3, Payments"
+    url: "https://example.com/jobs/sde_iii_title"
+    location: "Gurugram"
+    description: "Build services."
+  expect: INELIGIBLE
+  reasons: [pay_unknown, title_excluded]
+
+- name: e2e_engineer_iii_title
+  job:
+    id: "x-engineer_iii_title"
+    source: "fixture"
+    company: "Acme"
+    title: "Software Engineer III"
+    url: "https://example.com/jobs/engineer_iii_title"
+    location: "Noida"
+    description: "Build services."
+  expect: INELIGIBLE
+  reasons: [pay_unknown, title_excluded]
+
+- name: e2e_intermediate_not_excluded
+  job:
+    id: "x-intermediate_not_excluded"
+    source: "fixture"
+    company: "Acme"
+    title: "Intermediate Backend Engineer"
+    url: "https://example.com/jobs/intermediate_not_excluded"
+    location: "Gurugram"
+    description: "Build services."
+  expect: ELIGIBLE
+  reasons: [pay_unknown]
+
+- name: e2e_software_engineer_ii_not_excluded
+  job:
+    id: "x-software_engineer_ii_not_excluded"
+    source: "fixture"
+    company: "Acme"
+    title: "Software Engineer II"
+    url: "https://example.com/jobs/software_engineer_ii_not_excluded"
+    location: "Gurugram"
+    description: "Build services."
+  expect: ELIGIBLE
+  reasons: [pay_unknown]
+
+- name: e2e_stripe_na_location
+  job:
+    id: "x-stripe_na_location"
+    source: "fixture"
+    company: "Stripe"
+    title: "Software Engineer"
+    url: "https://example.com/jobs/stripe_na_location"
+    location: "na"
+    description: "Build services."
+  expect: ELIGIBLE
+  reasons: [location_unclear, pay_unknown]
+
+- name: e2e_keep_remote_apac
+  job:
+    id: "x-keep_remote_apac"
+    source: "fixture"
+    company: "Acme"
+    title: "Software Engineer"
+    url: "https://example.com/jobs/keep_remote_apac"
+    location: "Remote (APAC)"
+    remote: true
+    description: "Build services."
+    salary_text: "$90k - $120k"
+  expect: ELIGIBLE
+  reasons: []
+
+- name: e2e_keep_remote_worldwide
+  job:
+    id: "x-keep_remote_worldwide"
+    source: "fixture"
+    company: "Acme"
+    title: "Backend Engineer"
+    url: "https://example.com/jobs/keep_remote_worldwide"
+    location: "Remote, Worldwide"
+    remote: true
+    description: "Build services."
+    salary_text: "$90k - $120k"
+  expect: ELIGIBLE
+  reasons: []
+
+- name: e2e_keep_anywhere
+  job:
+    id: "x-keep_anywhere"
+    source: "fixture"
+    company: "Acme"
+    title: "Backend Engineer"
+    url: "https://example.com/jobs/keep_anywhere"
+    location: "Anywhere"
+    description: "Build services."
+    salary_text: "$90k - $120k"
+  expect: ELIGIBLE
+  reasons: []
+
+- name: e2e_keep_gurugram_haryana
+  job:
+    id: "x-keep_gurugram_haryana"
+    source: "fixture"
+    company: "Acme"
+    title: "Backend Engineer"
+    url: "https://example.com/jobs/keep_gurugram_haryana"
+    location: "Gurugram, Haryana"
+    description: "Build services."
+    salary_text: "$90k - $120k"
+  expect: ELIGIBLE
+  reasons: []
+
+- name: e2e_keep_remote_india
+  job:
+    id: "x-keep_remote_india"
+    source: "fixture"
+    company: "Acme"
+    title: "Backend Engineer"
+    url: "https://example.com/jobs/keep_remote_india"
+    location: "Remote - India"
+    remote: true
+    description: "Build services."
+    salary_text: "$90k - $120k"
+  expect: ELIGIBLE
+  reasons: []

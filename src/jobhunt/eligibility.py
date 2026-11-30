@@ -9,7 +9,7 @@ if TYPE_CHECKING:
 
 YEARS_RE = re.compile(r"(\d+)\s*\+?\s*(?:-\s*\d+\s*)?years?", re.IGNORECASE)
 EXPERIENCE_RE = re.compile(r"\b(?:experience\w*|exp)\b", re.IGNORECASE)
-REMOTE_RE = re.compile(r"\b(remote|work from home|wfh|anywhere)\b", re.IGNORECASE)
+REMOTE_RE = re.compile(r"\b(remote|work from home|wfh|anywhere|distributed)\b", re.IGNORECASE)
 ONSITE_RE = re.compile(r"\b(onsite|on-site|in-office|hybrid)\b", re.IGNORECASE)
 RESTRICTED_RE = re.compile(
     r"\bUS only\b"
@@ -22,6 +22,16 @@ INDIA_OK_RE = re.compile(
     r"\b(India|worldwide|global|anywhere|APAC|Asia|EOR|Deel|Remote\.com|Oyster)\b",
     re.IGNORECASE,
 )
+# A region qualifier in the title/location of a remote job restricts it unless an India-OK term is present.
+REGION_RE = re.compile(
+    r"(?-i:\bUS\b)|\bU\.S\.|\bUSA\b|\bUnited States\b|\bCanada\b|\bUK\b|\bUnited Kingdom\b"
+    r"|\bEU\b|\bEurope\b|\bEMEA\b|\bLATAM\b|\bLatin America\b|\bAmericas\b|\bNorth America\b",
+    re.IGNORECASE,
+)
+PLACEHOLDER_LOCATIONS = {
+    "", "na", "n/a", "tbd", "tba", "-", "none", "unknown", "multiple locations", "various",
+    "multiple", "india", "republic of india",
+}  # "india" is a country with no city: no mode signal, so it stays location_unclear
 VISA_RE = re.compile(r"visa sponsorship", re.IGNORECASE)
 SENTENCE_BREAK = re.compile(r"[.!?;\n]")
 CONTEXT_CHARS = 40
@@ -50,6 +60,12 @@ def rescuable(reasons: list[str]) -> bool:
 def _has_ncr_city(location: str, profile: Profile) -> bool:
     loc = location.lower()
     return any(city.lower() in loc for city in profile.onsite_cities)
+
+
+def _location_text(location: str) -> str:
+    """The location when it names a place; empty for placeholders and country-only India."""
+    loc = location.strip()
+    return "" if loc.lower().strip(" .") in PLACEHOLDER_LOCATIONS else loc
 
 
 def _india_located(location: str, profile: Profile) -> bool:
@@ -100,10 +116,12 @@ def check(
 
     # Mode: title, location and job.remote decide first; the description only when they are silent.
     # When signals conflict, remote wins.
+    # A stated place (not a placeholder) is itself an onsite/hybrid signal.
+    loc = _location_text(job.location)
     head = f"{job.title}\n{job.location}"
     if job.remote is True or REMOTE_RE.search(head):
         mode = "remote"
-    elif (job.remote is False and job.location.strip()) or ONSITE_RE.search(head):
+    elif loc or ONSITE_RE.search(head):
         mode = "onsite"
     elif REMOTE_RE.search(job.description):
         mode = "remote"
@@ -115,9 +133,7 @@ def check(
     text = f"{job.title}\n{job.location}\n{job.description}"
     if mode == "onsite":
         # A blank location falls back to the title and description; a stated location is authoritative.
-        place = (
-            job.location if job.location.strip() else f"{job.title}\n{job.description}"
-        )
+        place = loc if loc else f"{job.title}\n{job.description}"
         if not _has_ncr_city(place, profile):
             reasons.add("onsite_outside_ncr")
         if VISA_RE.search(job.description) and not _india_located(
@@ -125,7 +141,9 @@ def check(
         ):
             reasons.add("visa_required")
     elif mode == "remote":
-        if RESTRICTED_RE.search(text) and not INDIA_OK_RE.search(text):
+        restricted_text = RESTRICTED_RE.search(text) and not INDIA_OK_RE.search(text)
+        restricted_head = REGION_RE.search(head) and not INDIA_OK_RE.search(head)
+        if restricted_text or restricted_head:
             reasons.add("remote_region_restricted")
     else:
         reasons.add("location_unclear")
@@ -176,6 +194,12 @@ def recheck(
             reasons.discard("pay_unknown")
     if facts.onsite_city and _has_ncr_city(facts.onsite_city, profile):
         reasons.discard("onsite_outside_ncr")
+    if (
+        facts.remote_scope == "onsite"
+        and facts.onsite_city
+        and not _has_ncr_city(facts.onsite_city, profile)
+    ):
+        reasons.add("onsite_outside_ncr")
     if facts.remote_scope in ("worldwide", "india_ok"):
         reasons -= {"onsite_outside_ncr", "remote_region_restricted"}
     return _verdict(reasons), sorted(reasons)

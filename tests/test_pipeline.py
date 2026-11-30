@@ -76,14 +76,11 @@ async def test_pipeline_end_to_end_offline(tmp_path):
     assert list((tmp_path / "logs").glob("digest-*.html"))
 
 
-async def test_pipeline_defers_on_tier_exhausted(tmp_path):
-    with respx.mock(assert_all_called=False) as r:
-        _mock(r)
-        s = await run(_cfg(tmp_path, StubRouter(fail_after=2)))
-    assert s.counts["new"] > 2
+async def test_pipeline_defers_on_tier_exhausted(tmp_path, monkeypatch):
+    _patch_harvest(monkeypatch, [_job(i) for i in range(1, 6)])
+    s = await run(_cfg(tmp_path, StubRouter(fail_after=2), fx={"USD": 1.0, "INR": 88.0}))
     assert s.counts["extracted"] == 2
-    assert s.counts["deferred"] == s.counts["eligible"] + s.counts["stretch"] - 2
-    assert s.counts["deferred"] > 0
+    assert s.counts["deferred"] == s.counts["eligible"] + s.counts["stretch"] - 2 == 3
     assert s.failed_stages == []
     html = next((tmp_path / "logs").glob("digest-*.html")).read_text()
     assert "waiting for quota" in html
@@ -307,7 +304,7 @@ async def test_budget_clock_starts_at_top_of_run(tmp_path, monkeypatch):
 
 
 async def test_rescue_path_extracts_ncr_onsite_ineligible_job(tmp_path, monkeypatch):
-    job = _job(1, location="India", description="Onsite in our Gurugram office. Python.")
+    job = _job(1, location="Pune", description="Onsite in our Gurugram office. Python.")
     _patch_harvest(monkeypatch, [job])
 
     class Gurugram(StubRouter):
@@ -324,12 +321,13 @@ async def test_rescue_path_extracts_ncr_onsite_ineligible_job(tmp_path, monkeypa
 
 
 async def test_rescue_jobs_queue_after_eligible_and_count_against_max(tmp_path, monkeypatch):
-    rescue = _job(1, location="India", description="Onsite in our Gurugram office.")
+    rescue = _job(1, location="Pune", description="Onsite in our Gurugram office.")
     ok = _job(2)
     bad = _job(3, title="Marketing Manager")
     _patch_harvest(monkeypatch, [rescue, ok, bad])
     s = await run(_cfg(tmp_path, StubRouter(), fx={"USD": 1.0, "INR": 88.0}, max_extract=1))
-    assert s.counts["extracted"] == 1 and s.counts["deferred"] == 1
+    # the rescue job is ineligible on regex: it loses the max_extract slot and is dropped, not parked
+    assert s.counts["extracted"] == 1 and s.counts["deferred"] == 0
     assert [r.job.id for r in s.ranked_all] == ["j2"]
 
 
@@ -356,3 +354,15 @@ async def test_redact_txt_supplies_redactions_and_suppresses_warning(tmp_path, m
 def test_daily_workflow_passes_jobhunt_redact():
     text = (ROOT / ".github" / "workflows" / "daily.yml").read_text()
     assert "JOBHUNT_REDACT: ${{ secrets.JOBHUNT_REDACT }}" in text
+
+
+async def test_digest_lists_prescreened_jobs_when_nothing_extracted(tmp_path, monkeypatch):
+    jobs = [_job(i, title=f"Software Engineer {chr(64 + i)}") for i in range(1, 4)]
+    _patch_harvest(monkeypatch, jobs)
+    s = await run(_cfg(tmp_path, None, fx={"USD": 1.0, "INR": 88.0}, top_n=2))
+    assert s.counts["extracted"] == 0 and len(s.prescreened) == 2  # capped at top_n
+    html = next((tmp_path / "logs").glob("digest-*.html")).read_text()
+    top_part, _, pre_part = html.partition("Pre-screened")
+    assert "Co1" not in top_part and "Co2" not in top_part  # never in the Top matches table
+    assert "not yet scored" in pre_part
+    assert "https://jobs.example.com/" in pre_part and "Remote" in pre_part and "pay_unknown" in pre_part
