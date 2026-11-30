@@ -1,31 +1,30 @@
 import httpx
 
 from jobhunt.models import Job
-from jobhunt.sources.base import from_iso, get, make_job, strip_html
+from jobhunt.sources.base import collect, from_iso, get, make_job, strip_html
 
 NAME = "ashby"
 
 
 def parse(data: dict, slug: str) -> list[Job]:
-    jobs = []
-    for j in data.get("jobs", []):
+    def _one(j):
         if j.get("isListed") is False:
-            continue
+            return None
         comp = j.get("compensation") or {}
-        jobs.append(
-            make_job(
-                NAME,
-                company=slug,
-                title=j["title"],
-                url=j["jobUrl"],
-                location=j.get("location") or "",
-                remote=j.get("isRemote"),
-                description=j.get("descriptionPlain") or strip_html(j.get("descriptionHtml")),
-                posted_at=from_iso(j.get("publishedAt")),
-                salary_text=comp.get("compensationTierSummary"),
-            )
+        return make_job(
+            NAME,
+            company=slug,
+            title=j["title"],
+            url=j["jobUrl"],
+            location=j.get("location") or "",
+            remote=j.get("isRemote"),
+            description=j.get("descriptionPlain")
+            or strip_html(j.get("descriptionHtml")),
+            posted_at=from_iso(j.get("publishedAt")),
+            salary_text=comp.get("compensationTierSummary"),
         )
-    return jobs
+
+    return collect(data.get("jobs", []), _one)
 
 
 class Ashby:

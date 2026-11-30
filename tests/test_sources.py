@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 
 import httpx
@@ -102,3 +103,28 @@ async def test_hn_parses_top_level_comments():
 def test_board_sources_named_per_slug(name):
     names = [s.name for s in all_sources({name: ["a", "b"]})]
     assert f"{name}:a" in names and f"{name}:b" in names
+
+
+def test_malformed_item_is_skipped_not_fatal():
+    from jobhunt.sources.greenhouse import parse
+
+    data = json.loads(_fx("greenhouse.json"))
+    n = len(data["jobs"])
+    del data["jobs"][0]["title"]
+    jobs = parse(data, "gitlab")
+    assert len(jobs) == n - 1
+    assert jobs.skipped == 1
+
+
+def test_wwr_skips_linkless_and_falls_back_company():
+    from jobhunt.sources.wwr import parse
+
+    xml = (
+        "<rss><channel><title>WWR</title>"
+        "<item><title>NoLink</title></item>"
+        "<item><title>Plain Title</title><link>https://x/1</link>"
+        "<description>d</description></item></channel></rss>"
+    )
+    jobs = parse(xml)
+    assert len(jobs) == 1
+    assert jobs[0].company == "WWR"

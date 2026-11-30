@@ -1,17 +1,19 @@
 import httpx
 
 from jobhunt.models import Job
-from jobhunt.sources.base import from_epoch, get, make_job, strip_html
+from jobhunt.sources.base import collect, from_epoch, get, make_job, strip_html
 
 NAME = "lever"
 
 
 def parse(data: list, slug: str) -> list[Job]:
-    jobs = []
-    for j in data:
+    def _one(j):
         parts = [
             j.get("descriptionPlain") or "",
-            *(f"{x.get('text', '')}\n{x.get('content', '')}" for x in j.get("lists", [])),
+            *(
+                f"{x.get('text', '')}\n{x.get('content', '')}"
+                for x in j.get("lists", [])
+            ),
             j.get("additionalPlain") or "",
         ]
         desc = "\n\n".join(p for p in (strip_html(p) for p in parts) if p)
@@ -22,20 +24,19 @@ def parse(data: list, slug: str) -> list[Job]:
             else None
         )
         wt = j.get("workplaceType")
-        jobs.append(
-            make_job(
-                NAME,
-                company=slug,
-                title=j["text"],
-                url=j["hostedUrl"],
-                location=(j.get("categories") or {}).get("location") or "",
-                remote=(wt == "remote") if wt else None,
-                description=desc,
-                posted_at=from_epoch(j["createdAt"] / 1000) if j.get("createdAt") else None,
-                salary_text=salary,
-            )
+        return make_job(
+            NAME,
+            company=slug,
+            title=j["text"],
+            url=j["hostedUrl"],
+            location=(j.get("categories") or {}).get("location") or "",
+            remote=(wt == "remote") if wt else None,
+            description=desc,
+            posted_at=from_epoch(j["createdAt"] / 1000) if j.get("createdAt") else None,
+            salary_text=salary,
         )
-    return jobs
+
+    return collect(data, _one)
 
 
 class Lever:

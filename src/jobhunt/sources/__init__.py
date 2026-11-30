@@ -18,5 +18,12 @@ def all_sources(boards: dict) -> list[Source]:
     srcs: list[Source] = []
     for cls, key in ((Greenhouse, "greenhouse"), (Lever, "lever"), (Ashby, "ashby")):
         srcs += [cls(slug) for slug in boards.get(key) or []]
-    srcs += [Remotive(), RemoteOK(), Himalayas(), Jobicy(), WeWorkRemotely(), HackerNews()]
+    srcs += [
+        Remotive(),
+        RemoteOK(),
+        Himalayas(),
+        Jobicy(),
+        WeWorkRemotely(),
+        HackerNews(),
+    ]
     return srcs

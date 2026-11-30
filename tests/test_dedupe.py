@@ -55,3 +55,10 @@ def test_store_uses_dedupe_key_by_default(tmp_path):
     b.id = "b"
     assert len(s.upsert_jobs([a])) == 1
     assert s.upsert_jobs([b]) == []
+
+
+def test_dedupe_slug_vs_display_name():
+    slug = key(_job(company="scaleai"))
+    assert slug == key(_job(company="Scale AI"))
+    assert slug == key(_job(company="Scale-AI"))
+    assert key(_job(company="grafanalabs")) == key(_job(company="Grafana Labs"))

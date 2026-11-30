@@ -1,7 +1,7 @@
 import httpx
 
 from jobhunt.models import Job
-from jobhunt.sources.base import from_iso, get, make_job, strip_html
+from jobhunt.sources.base import collect, from_iso, get, make_job, strip_html
 
 NAME = "hn"
 SEARCH = "https://hn.algolia.com/api/v1/search_by_date?tags=story,author_whoishiring"
@@ -16,31 +16,29 @@ def latest_thread_id(data: dict) -> str | None:
 
 
 def parse(data: dict) -> list[Job]:
-    jobs = []
-    for c in data.get("children", []):
+    def _one(c):
         text = strip_html(c.get("text"))
         first = text.split("\n", 1)[0]
         if "|" not in first:
-            continue
+            return None
         fields = [f.strip() for f in first.split("|")]
         company = fields[0]
         if not company:
-            continue
+            return None
         title = fields[1] if len(fields) > 1 and fields[1] else first
         location = fields[2] if len(fields) > 2 else ""
-        jobs.append(
-            make_job(
-                NAME,
-                company=company,
-                title=title,
-                url=f"https://news.ycombinator.com/item?id={c['id']}",
-                location=location,
-                remote=True if "remote" in first.lower() else None,
-                description=text,
-                posted_at=from_iso(c.get("created_at")),
-            )
+        return make_job(
+            NAME,
+            company=company,
+            title=title,
+            url=f"https://news.ycombinator.com/item?id={c['id']}",
+            location=location,
+            remote=True if "remote" in first.lower() else None,
+            description=text,
+            posted_at=from_iso(c.get("created_at")),
         )
-    return jobs
+
+    return collect(data.get("children", []), _one)
 
 
 class HackerNews:

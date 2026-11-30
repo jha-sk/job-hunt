@@ -32,6 +32,28 @@ class Source(Protocol):
 class SourceResult:
     count: int = 0
     error: str | None = None
+    skipped: int = 0  # malformed items dropped by the adapter
+
+
+class JobList(list):
+    """list[Job] that also records how many malformed items were skipped."""
+
+    skipped: int = 0
+
+
+def collect(items, build) -> JobList:
+    """Build a Job per item; a malformed item is skipped (and counted), not fatal."""
+    out = JobList()
+    for item in items:
+        try:
+            job = build(item)
+        except Exception:  # noqa: BLE001 - isolate one bad item from the rest
+            out.skipped += 1
+            continue
+        if job is None:
+            continue
+        out.append(job)
+    return out
 
 
 @dataclass
@@ -124,16 +146,18 @@ def from_iso(value: Any) -> datetime | None:
         return None
 
 
-_semaphores: "weakref.WeakKeyDictionary[httpx.AsyncClient, dict[str, asyncio.Semaphore]]" = (
-    weakref.WeakKeyDictionary()
-)
+_semaphores: "weakref.WeakKeyDictionary[httpx.AsyncClient, dict[str, asyncio.Semaphore]]" = weakref.WeakKeyDictionary()
 
 
-async def get(client: httpx.AsyncClient, url: str, *, ua: str = USER_AGENT) -> httpx.Response:
+async def get(
+    client: httpx.AsyncClient, url: str, *, ua: str = USER_AGENT
+) -> httpx.Response:
     """GET with per-host concurrency cap and timeout; raises on non-2xx."""
     host = urlparse(url).netloc
     sems = _semaphores.setdefault(client, {})
-    sem = sems.setdefault(host, asyncio.Semaphore(PER_HOST_LIMIT))
+    if host not in sems:
+        sems[host] = asyncio.Semaphore(PER_HOST_LIMIT)
+    sem = sems[host]
     async with sem:
         resp = await client.get(url, headers={"User-Agent": ua}, timeout=TIMEOUT)
     resp.raise_for_status()
@@ -150,5 +174,7 @@ async def harvest(sources: list[Source], client: httpx.AsyncClient) -> HarvestRe
     report = HarvestReport()
     for name, jobs, err in await asyncio.gather(*(run(s) for s in sources)):
         report.jobs.extend(jobs)
-        report.per_source[name] = SourceResult(count=len(jobs), error=err)
+        report.per_source[name] = SourceResult(
+            count=len(jobs), error=err, skipped=getattr(jobs, "skipped", 0)
+        )
     return report

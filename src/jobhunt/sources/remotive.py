@@ -1,14 +1,14 @@
 import httpx
 
 from jobhunt.models import Job
-from jobhunt.sources.base import from_iso, get, make_job, strip_html
+from jobhunt.sources.base import collect, from_iso, get, make_job, strip_html
 
 NAME = "remotive"
 
 
 def parse(data: dict) -> list[Job]:
-    return [
-        make_job(
+    def _one(j):
+        return make_job(
             NAME,
             company=j["company_name"],
             title=j["title"],
@@ -19,13 +19,15 @@ def parse(data: dict) -> list[Job]:
             posted_at=from_iso(j.get("publication_date")),
             salary_text=j.get("salary") or None,
         )
-        for j in data.get("jobs", [])
-    ]
+
+    return collect(data.get("jobs", []), _one)
 
 
 class Remotive:
     name = NAME
 
     async def fetch(self, client: httpx.AsyncClient) -> list[Job]:
-        r = await get(client, "https://remotive.com/api/remote-jobs?category=software-dev")
+        r = await get(
+            client, "https://remotive.com/api/remote-jobs?category=software-dev"
+        )
         return parse(r.json())
