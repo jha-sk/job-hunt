@@ -17,6 +17,10 @@ class UsageStore:
             "model TEXT, day TEXT, calls INT DEFAULT 0, exhausted INT DEFAULT 0, "
             "PRIMARY KEY(model, day))"
         )
+        self._db.execute(
+            "CREATE TABLE IF NOT EXISTS provider_usage("
+            "provider TEXT, day TEXT, calls INT DEFAULT 0, PRIMARY KEY(provider, day))"
+        )
         self._db.commit()
 
     def _row(self, model: str) -> tuple[int, int]:
@@ -25,7 +29,13 @@ class UsageStore:
         ).fetchone()
         return r or (0, 0)
 
-    def record_call(self, model: str) -> None:
+    def record_call(self, model: str, provider: str | None = None) -> None:
+        if provider:
+            self._db.execute(
+                "INSERT INTO provider_usage(provider, day, calls) VALUES(?,?,1) "
+                "ON CONFLICT(provider, day) DO UPDATE SET calls = calls + 1",
+                (provider, _today()),
+            )
         self._db.execute(
             "INSERT INTO model_usage(model, day, calls, exhausted) VALUES(?,?,1,0) "
             "ON CONFLICT(model, day) DO UPDATE SET calls = calls + 1",
@@ -47,3 +57,9 @@ class UsageStore:
     def is_exhausted(self, model: str, rpd: int) -> bool:
         calls, exhausted = self._row(model)
         return bool(exhausted) or calls >= rpd
+
+    def provider_calls_today(self, provider: str) -> int:
+        r = self._db.execute(
+            "SELECT calls FROM provider_usage WHERE provider=? AND day=?", (provider, _today())
+        ).fetchone()
+        return r[0] if r else 0

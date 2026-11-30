@@ -221,3 +221,100 @@ def test_models_yaml_cloudflare_uses_cf_api_token():
     cfg = yaml.safe_load((Path(__file__).resolve().parents[1] / "config" / "models.yaml").read_text())
     cf = [m for m in cfg["B"] if m["id"].startswith("cloudflare/")]
     assert cf and all(m["key_env"] == "CF_API_TOKEN" for m in cf)
+
+
+UPSTREAM = "OpenrouterException - model is temporarily rate-limited upstream. Please retry shortly"
+
+
+def _rl(msg="slow down", retry_after=None):
+    import types
+
+    e = litellm.RateLimitError(msg, llm_provider="x", model="m")
+    if retry_after is not None:
+        e.response = types.SimpleNamespace(headers={"retry-after": str(retry_after)})
+    return e
+
+
+async def test_upstream_429_moves_on_after_two_without_exhausting(tmp_path, calls):
+    slept = []
+
+    async def sl(s):
+        slept.append(s)
+
+    calls.behavior.update(a1=[_rl(UPSTREAM)] * 5, a2='{"v":2}')
+    usage = UsageStore(tmp_path / "u.db")
+    r = mk(tmp_path, sleep=sl, usage=usage)
+    assert (await r.structured("A", "hi", Out)).v == 2
+    assert [c[0] for c in calls] == ["a1", "a1", "a2"]
+    assert not usage.is_exhausted("a1", 100)
+
+
+async def test_total_sleep_capped_at_90s_per_call(tmp_path, calls):
+    slept = []
+
+    async def sl(s):
+        slept.append(s)
+
+    calls.behavior.update(a1=[_rl(retry_after=50)] * 5, a2=[_rl(retry_after=50)] * 5)
+    r = mk(tmp_path, sleep=sl)
+    with pytest.raises(AllModelsFailed):
+        await r.structured("A", "hi", Out)
+    assert sum(slept) <= 90
+    assert slept  # it did wait for something
+
+
+def _pcfg(tmp_path, providers, models):
+    p = tmp_path / "pm.yaml"
+    p.write_text(yaml.safe_dump({"providers": providers, "A": models, "B": []}))
+    return p
+
+
+def _pm(i, **kw):
+    return {"id": i, "rpm": 1000, "rpd": 100, "family": "f", "key_env": "K_A1", **kw}
+
+
+async def test_provider_budget_skips_both_models(tmp_path, calls):
+    cfg = _pcfg(tmp_path, {"p": {"rpd": 3}}, [_pm("p/x"), _pm("p/y")])
+    calls.behavior.update({"p/x": '{"v":1}', "p/y": '{"v":2}'})
+    usage = UsageStore(tmp_path / "u.db")
+    usage.record_call("p/y", "p")  # a different model of the same provider counts
+    r = Router(cfg, usage=usage, log_path=tmp_path / "l.jsonl", sleep=_nosleep)
+    await r.structured("A", "hi", Out)
+    await r.structured("A", "hi", Out)
+    n = len(calls)
+    with pytest.raises(TierExhausted) as e:
+        await r.structured("A", "hi", Out)
+    assert len(calls) == n and "provider budget" in (e.value.reason or "")
+    assert usage.provider_calls_today("p") == 3
+
+
+async def test_explicit_provider_field_overrides_prefix(tmp_path, calls):
+    cfg = _pcfg(tmp_path, {"q": {"rpd": 1}}, [_pm("zzz/x", provider="q"), _pm("p/y")])
+    calls.behavior.update({"zzz/x": '{"v":1}', "p/y": '{"v":2}'})
+    r = Router(cfg, log_path=tmp_path / "l.jsonl", sleep=_nosleep)
+    assert (await r.structured("A", "hi", Out)).v == 1
+    assert (await r.structured("A", "hi", Out)).v == 2  # q spent -> falls to p/y
+    assert [c[0] for c in calls] == ["zzz/x", "p/y"]
+
+
+async def test_log_records_redacted_truncated_error(tmp_path, calls):
+    msg = "bad key sk-or-v1-abcdef123456 and SECRETKEY " + "x" * 300
+    calls.behavior.update(a1=RuntimeError(msg), a2='{"v":1}')
+    r = mk(tmp_path, secrets=["SECRETKEY"])
+    await r.structured("A", "PROMPTTEXT", Out)
+    lines = [json.loads(x) for x in (tmp_path / "llm.jsonl").read_text().splitlines()]
+    err = lines[0]["error"]
+    assert err.startswith("RuntimeError: ") and "SECRETKEY" not in err and "sk-or-v1" not in err
+    assert len(err) <= len("RuntimeError: ") + 120 and "PROMPTTEXT" not in err
+    assert "error" not in lines[1]
+
+
+def test_models_yaml_openrouter_budget_and_order():
+    cfg = yaml.safe_load((Path(__file__).resolve().parents[1] / "config" / "models.yaml").read_text())
+    assert cfg["providers"]["openrouter"]["rpd"] == 50
+    ids = [m["id"] for m in cfg["B"]]
+    light = "openrouter/nvidia/nemotron-3.5-lightning:free"
+    vl = "openrouter/nvidia/nemotron-3.5-super-vl:free"
+    gemma = "openrouter/google/gemma-4-26b-a4b-it:free"
+    assert ids.index(light) < ids.index(vl) < ids.index(gemma)
+    assert ids.index("gemini/gemini-3.5-flash-lite") < ids.index(light)

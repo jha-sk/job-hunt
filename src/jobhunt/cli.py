@@ -57,6 +57,7 @@ def _run(args) -> int:
         boards_cfg=REPO_ROOT / "config" / "boards.yaml",
         dry_run=is_dry_run(args.dry_run),
         data_dir=data_dir,
+        max_extract=args.max_extract,
     )
     summary = asyncio.run(run(cfg))
     _print_summary(summary)
@@ -69,13 +70,15 @@ def main(argv: list[str] | None = None) -> int:
     r = sub.add_parser("run")
     r.add_argument("--non-interactive", action="store_true")
     r.add_argument("--dry-run", action="store_true")
+    r.add_argument("--max-extract", type=int, default=150)
     e = sub.add_parser("eval")
     e.add_argument("--tier", required=True, choices=["A", "B"])
+    e.add_argument("--limit", type=int, default=20)
     args = ap.parse_args(argv)
     if args.cmd == "eval":
         from jobhunt.evals import admission
 
-        return admission.main(["--tier", args.tier])
+        return admission.main(["--tier", args.tier, "--limit", str(args.limit)])
     return _run(args)
 
 

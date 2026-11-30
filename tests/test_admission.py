@@ -43,7 +43,7 @@ class GoldRouter:
         self.wrong = set(with_must[:n_wrong])
         self.invalid_on = set(invalid_on)
 
-    async def structured(self, tier, prompt, schema):
+    async def structured(self, tier, prompt, schema, **kw):
         i, desc = next((i, d) for i, d in enumerate(self.order) if d[:12000] in prompt)
         if i in self.invalid_on:
             raise RuntimeError("no valid JSON")
@@ -146,7 +146,7 @@ class RaisingRouter:
     def __init__(self, exc):
         self.exc = exc
 
-    async def structured(self, tier, prompt, schema):
+    async def structured(self, tier, prompt, schema, **kw):
         raise self.exc
 
 
@@ -239,3 +239,101 @@ def test_main_exits_1_when_tier_has_no_admitted_models(tmp_path, monkeypatch):
 def test_main_exits_0_when_a_model_is_admitted(tmp_path, monkeypatch):
     admission = _stub_run_admission(monkeypatch, ["m1"])
     assert admission.main(["--tier", "B", "--out", str(tmp_path / "a.json")]) == 0
+
+
+class SlowRouter(GoldRouter):
+    def __init__(self, clock, step):
+        super().__init__()
+        self.clock, self.step = clock, step
+
+    async def structured(self, tier, prompt, schema, **kw):
+        self.clock.t += self.step
+        return await super().structured(tier, prompt, schema)
+
+
+class FakeClock:
+    t = 0.0
+
+    def __call__(self):
+        return self.t
+
+
+async def test_time_cap_is_inconclusive():
+    clock = FakeClock()
+    r = await evaluate(SlowRouter(clock, 100), _gold(), time_cap=300, clock=clock)
+    assert r.inconclusive and not r.admitted and "time cap" in r.note
+
+
+async def test_upstream_rate_limited_is_inconclusive():
+    r = await evaluate(
+        RaisingRouter(AllModelsFailed("B", reason="upstream rate-limited")), _gold()
+    )
+    assert r.inconclusive and "upstream rate-limited" in r.note
+
+
+async def test_provider_budget_is_inconclusive():
+    r = await evaluate(
+        RaisingRouter(TierExhausted("B", reason="provider budget")), _gold()
+    )
+    assert r.inconclusive and "provider budget" in r.note
+
+
+async def test_results_written_after_each_model(tmp_path, monkeypatch):
+    def m(i):
+        return {"id": i, "rpm": 6000, "rpd": 100, "family": i, "key_env": "K_Q"}
+
+    cfg = tmp_path / "models.yaml"
+    cfg.write_text(yaml.safe_dump({"A": [], "B": [m("first"), m("second")]}))
+    monkeypatch.setenv("K_Q", "x")
+    out = tmp_path / "admitted.json"
+
+    def factory(models_cfg, admitted):
+        if admitted == {"second"}:
+            assert json.loads(out.read_text())["B"] == ["first"]  # already on disk
+            raise KeyboardInterrupt
+        return GoldRouter()
+
+    with pytest.raises(KeyboardInterrupt):
+        await run_admission(cfg, "B", out_path=out, router_factory=factory)
+    assert json.loads(out.read_text())["B"] == ["first"]
+
+
+async def test_limit_reports_but_never_admits(tmp_path, monkeypatch):
+    cfg = tmp_path / "models.yaml"
+    cfg.write_text(
+        yaml.safe_dump(
+            {"A": [], "B": [{"id": "g", "rpm": 1, "rpd": 1, "family": "g", "key_env": "K_Q"}]}
+        )
+    )
+    monkeypatch.setenv("K_Q", "x")
+    out = tmp_path / "admitted.json"
+    res = await run_admission(
+        cfg, "B", out_path=out, router_factory=lambda c, a: GoldRouter(), limit=5
+    )
+    assert res["g"].json_valid_rate == 1.0 and not res["g"].admitted
+    assert "limit" in res["g"].note
+    assert json.loads(out.read_text())["B"] == []
+
+
+def test_cli_options(monkeypatch):
+    from jobhunt import cli, pipeline
+
+    seen = {}
+
+    async def fake_run(cfg):
+        seen["max_extract"] = cfg.max_extract
+        raise SystemExit(0)
+
+    monkeypatch.setattr(pipeline, "run", fake_run)
+    for argv, want in ((["run", "--dry-run"], 150), (["run", "--dry-run", "--max-extract", "7"], 7)):
+        with pytest.raises(SystemExit):
+            cli.main(argv + ["--non-interactive"])
+        assert seen["max_extract"] == want
+
+    from jobhunt.evals import admission
+
+    got = []
+    monkeypatch.setattr(admission, "main", lambda argv: got.append(argv) or 0)
+    cli.main(["eval", "--tier", "B"])
+    cli.main(["eval", "--tier", "B", "--limit", "3"])
+    assert got == [["--tier", "B", "--limit", "20"], ["--tier", "B", "--limit", "3"]]

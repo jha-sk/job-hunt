@@ -7,6 +7,7 @@ import argparse
 import asyncio
 import json
 import os
+import time
 from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
@@ -14,9 +15,10 @@ from pathlib import Path
 import yaml
 from pydantic import BaseModel
 
-from jobhunt.llm.router import Router, TierExhausted
+from jobhunt.llm.router import AllModelsFailed, DeadlineReached, Router, TierExhausted
+from jobhunt.llm.usage import UsageStore
 from jobhunt.models import Job
-from jobhunt.paths import admitted_path
+from jobhunt.paths import admitted_path, data_dir
 from jobhunt.score import JDFacts, extract, normalize_skill
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -24,6 +26,8 @@ GOLD_DIR = REPO_ROOT / "evals" / "gold"
 MODELS_CFG = REPO_ROOT / "config" / "models.yaml"
 MIN_ACCURACY = 0.90
 MIN_RECALL = 0.80
+TIME_CAP_S = 300.0
+DEFAULT_LIMIT = 20
 
 
 class AdmissionResult(BaseModel):
@@ -68,17 +72,41 @@ def _job(rec: dict) -> Job:
     )
 
 
-async def evaluate(router, gold: list[dict]) -> AdmissionResult:
+async def evaluate(
+    router,
+    gold: list[dict],
+    *,
+    time_cap: float = TIME_CAP_S,
+    clock: Callable[[], float] = time.monotonic,
+) -> AdmissionResult:
     """Run extract() over every gold JD with this router; score validity and accuracy."""
     valid, acc = 0, 0.0
     errors: list[str] = []
-    exhausted = False
+    stop: str | None = None  # why the eval is inconclusive
+    start = clock()
     for rec in gold:
+        if clock() - start >= time_cap:
+            stop = "time cap"
+            break
         try:
-            got = await extract(_job(rec), router)
+            got = await extract(
+                _job(rec),
+                router,
+                deadline=time.monotonic() + max(time_cap - (clock() - start), 0),
+            )
+        except DeadlineReached:
+            stop = "time cap"
+            break
         except TierExhausted as e:
-            exhausted = True
-            errors.append(f"exhausted: {e}")
+            stop = getattr(e, "reason", None) or "quota hit"
+            errors.append(f"{stop}: {e}")
+            break
+        except AllModelsFailed as e:
+            if getattr(e, "reason", None):
+                stop = e.reason
+                errors.append(f"{e.reason}: {e}")
+                break
+            errors.append(f"{type(e).__name__}: {e}")
             continue
         except Exception as e:  # noqa: BLE001 - no valid structured output counts as invalid
             errors.append(f"{type(e).__name__}: {e}")
@@ -88,12 +116,12 @@ async def evaluate(router, gold: list[dict]) -> AdmissionResult:
     n = len(gold) or 1
     rate, accuracy = valid / n, acc / n
     note = "; ".join(sorted(set(errors))[:3]) or None
-    if exhausted:
+    if stop:
         return AdmissionResult(
             json_valid_rate=rate,
             field_accuracy=accuracy,
             inconclusive=True,
-            note=f"inconclusive (quota hit): {note}",
+            note=f"inconclusive ({stop}): {note}" if note else f"inconclusive ({stop})",
         )
     return AdmissionResult(
         json_valid_rate=rate,
@@ -104,7 +132,38 @@ async def evaluate(router, gold: list[dict]) -> AdmissionResult:
 
 
 def _default_factory(models_cfg: Path, admitted: set[str]) -> Router:
-    return Router(models_cfg, admitted=admitted)
+    return Router(
+        models_cfg,
+        admitted=admitted,
+        usage=UsageStore(data_dir() / "state" / "usage.db"),
+    )
+
+
+def _write_state(out_path: Path, tier: str, cfg_ids: list[str], results: dict) -> None:
+    prev = json.loads(out_path.read_text()) if out_path.exists() else {}
+    prior_admitted = prev.get(tier, [])
+    state = {
+        "A": prev.get("A", []),
+        "B": prev.get("B", []),
+        "results": prev.get("results", {}),
+        "evaluated_at": datetime.now(UTC).isoformat(),
+    }
+    # skipped / inconclusive / not-yet-evaluated models keep their prior status and record
+    state[tier] = [
+        mid
+        for mid in cfg_ids
+        if (
+            mid in prior_admitted
+            if mid not in results or results[mid].skipped or results[mid].inconclusive
+            else results[mid].admitted
+        )
+    ]
+    for mid, r in results.items():
+        if (r.skipped or r.inconclusive) and mid in state["results"]:
+            continue
+        state["results"][mid] = r.model_dump()
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(json.dumps(state, indent=2))
 
 
 async def run_admission(
@@ -114,10 +173,15 @@ async def run_admission(
     gold_dir: Path = GOLD_DIR,
     out_path: Path | None = None,
     router_factory: Callable[[Path, set[str]], object] = _default_factory,
+    limit: int = DEFAULT_LIMIT,
+    time_cap: float = TIME_CAP_S,
 ) -> dict[str, AdmissionResult]:
     out_path = out_path or admitted_path()
     cfg = yaml.safe_load(Path(router_cfg).read_text())
-    gold = load_gold(gold_dir)
+    full = load_gold(gold_dir)
+    gold = full[:limit]
+    partial = len(gold) < len(full)
+    cfg_ids = [m["id"] for m in cfg[tier]]
     results: dict[str, AdmissionResult] = {}
     for m in cfg[tier]:
         mid = m["id"]
@@ -125,29 +189,21 @@ async def run_admission(
             results[mid] = AdmissionResult(
                 skipped=True, note=f"{m.get('key_env')} unset"
             )
-            continue
-        results[mid] = await evaluate(router_factory(Path(router_cfg), {mid}), gold)
-
-    prev = json.loads(out_path.read_text()) if out_path.exists() else {}
-    prior_admitted = prev.get(tier, [])
-    state = {
-        "A": prev.get("A", []),
-        "B": prev.get("B", []),
-        "results": prev.get("results", {}),
-        "evaluated_at": datetime.now(UTC).isoformat(),
-    }
-    # skipped / inconclusive models keep their prior status and prior result record
-    state[tier] = [
-        mid
-        for mid, r in results.items()
-        if (mid in prior_admitted if (r.skipped or r.inconclusive) else r.admitted)
-    ]
-    for mid, r in results.items():
-        if (r.skipped or r.inconclusive) and mid in state["results"]:
-            continue
-        state["results"][mid] = r.model_dump()
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    out_path.write_text(json.dumps(state, indent=2))
+        else:
+            r = await evaluate(
+                router_factory(Path(router_cfg), {mid}), gold, time_cap=time_cap
+            )
+            if partial:  # the admission decision needs the full gold set
+                r = r.model_copy(
+                    update={
+                        "admitted": False,
+                        "inconclusive": True,
+                        "note": f"partial run (--limit {limit} of {len(full)}): never admitted"
+                        + (f"; {r.note}" if r.note else ""),
+                    }
+                )
+            results[mid] = r
+        _write_state(out_path, tier, cfg_ids, results)
     return results
 
 
@@ -168,9 +224,14 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--tier", required=True, choices=["A", "B"])
     ap.add_argument("--config", type=Path, default=MODELS_CFG)
     ap.add_argument("--out", type=Path, default=None)
+    ap.add_argument("--limit", type=int, default=DEFAULT_LIMIT)
     args = ap.parse_args(argv)
     out = args.out or admitted_path()
-    _print_table(asyncio.run(run_admission(args.config, args.tier, out_path=out)))
+    _print_table(
+        asyncio.run(
+            run_admission(args.config, args.tier, out_path=out, limit=args.limit)
+        )
+    )
     admitted = json.loads(out.read_text()).get(args.tier, [])
     if not admitted:
         print(f"no admitted models in tier {args.tier}")
