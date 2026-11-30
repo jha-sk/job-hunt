@@ -19,7 +19,7 @@ def make_job(job_id: str) -> Job:
 
 
 def test_upsert_returns_only_new(tmp_path):
-    store = Store(tmp_path / "jobs.db")
+    store = Store(tmp_path / "jobs.db", dedupe_key=lambda j: j.id)
     jobs = [make_job("a"), make_job("b")]
 
     assert len(store.upsert_jobs(jobs)) == 2

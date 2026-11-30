@@ -15,7 +15,7 @@ from pydantic import BaseModel, ValidationError
 from jobhunt.llm.redact import redact
 from jobhunt.llm.usage import UsageStore
 
-_DAILY = re.compile(r"per[ -]?day|daily|RPD|quota exceeded for .*day", re.I)
+_DAILY = re.compile(r"per[ -]?day|daily|RPD|quota exceeded for .*day", re.IGNORECASE)
 _MAX_MINUTE_WAITS = 2
 
 

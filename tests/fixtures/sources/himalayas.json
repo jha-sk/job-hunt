@@ -1,0 +1,128 @@
+{
+ "comments": "21/08/2026: Cursor pagination is now available and is the preferred way to page through the feed. Pass the nextCursor value from each response back as ?cursor=. It is faster than offset and will never return the same job twice. The offset parameter is deprecated and will be removed in a future release. 13/03/2026: The API has been updated to include the companySlug field in the response.",
+ "updatedAt": 1796051110,
+ "offset": 0,
+ "limit": 20,
+ "totalCount": 118836,
+ "nextCursor": "MjAyNi0xMS0zMFQxNDo0MDozMi4zMjcwNDJafDI1OTgxMDM",
+ "jobs": [
+  {
+   "title": "Sr. Solutions Applications Manager, Generative & Agentic AI (US)",
+   "excerpt": "About our group: The Global Marketing organization connects Seagate's brand, products, technology, markets, customers, and partners to drive measurable business outcomes.",
+   "companyName": "Seagate Technology, LLC",
+   "companySlug": "seagate-technology-llc",
+   "companyLogo": "https://cdn-images.himalayas.app/obh7v6fe1l4z464qb3rpcku6s3ce",
+   "employmentType": "Full Time",
+   "minSalary": 147000,
+   "maxSalary": 214000,
+   "salaryPeriod": "annual",
+   "seniority": [
+    "Senior"
+   ],
+   "currency": "USD",
+   "locationRestrictions": [
+    "United States"
+   ],
+   "timezoneRestrictions": [
+    -10,
+    -9,
+    -8,
+    -7,
+    -6,
+    -5,
+    14
+   ],
+   "categories": [
+    "Application-Solutions-Manager",
+    "Solutions-Architect",
+    "Technical-Product-Manager",
+    "Product-Marketing-Manager",
+    "Ecosystem-Manager"
+   ],
+   "parentCategories": [
+    "Developer",
+    "Product",
+    "Marketing"
+   ],
+   "description": "<div>\n<div>\n<div><h2><b>About our group:</b></h2></div>\n<div>\n<p></p>\n<div><p>The Global Marketing organization connects Seagate's brand, products, technology, markets, customers, and partners to drive measurable business outcomes. We collaborate across Corporate Marketing, Product Marketing, Technical Marketing, Regional Marketing, Business Marketing, Sales, Customer Success, Product, and Engineering to translate emerging application requirements into differentiated solutions and scalable go-to-market strategies.  </p></div>\n<div><p>The Applications and Verticals team leads Seagate's application-led go-to-market transformation and vertical strategy. The team engages application builders, workload owners, technology platforms, cloud providers, OEMs, solution partners, and enterprise customers early enough to influence on data architecture, storage design, and future capacity demand. </p></div>\n<p></p>\n</div>\n</div>\n<div>\n<div><h2><b>About the role - you will:</b></h2></div>\n<div>\n<p></p>\n<div><p>The Sr. Staff Solutions Applications Manager for Generative and Agentic AI will shape Seagate's global application, ecosystem, solution, and go-to-market strategy for generative AI applications, autonomous and semi-autonomous agents, enterprise knowledge systems, and their associated data infrastructure.  </p></div>\n<div><p>This is a technical and commercial solutions leadership role, not a traditional campaign-management role. You will understand how AI applications are built, how da",
+   "pubDate": 1796051110,
+   "expiryDate": 1801235109,
+   "applicationLink": "https://himalayas.app/companies/seagate-technology-llc/jobs/sr-solutions-applications-manager-generative-agentic-ai-us?utm_source=api",
+   "guid": "https://himalayas.app/companies/seagate-technology-llc/jobs/sr-solutions-applications-manager-generative-agentic-ai-us"
+  },
+  {
+   "title": "Steuerberater mit Mandatsverantwortung (m/w/d)",
+   "excerpt": "Sie möchten Mandate eigenverantwortlich betreuen, fachlich auf hohem Niveau arbeiten und dabei ohne Konzernstrukturen auskommen?",
+   "companyName": "Hengsteler & Kühling Steuerberatungsgesellschaft mbH",
+   "companySlug": "hengsteler-kuhling-steuerberatungsgesellschaft-mbh",
+   "companyLogo": "https://cdn-images.himalayas.app/gkrjcsfijfq7ti04eftbatjpjl1p",
+   "employmentType": "Full Time",
+   "minSalary": null,
+   "maxSalary": null,
+   "salaryPeriod": "annual",
+   "seniority": [
+    "Mid-level"
+   ],
+   "currency": null,
+   "locationRestrictions": [
+    "Germany"
+   ],
+   "timezoneRestrictions": [
+    1
+   ],
+   "categories": [
+    "Tax-Advisor",
+    "Tax-Consultant",
+    "Tax-Accountant"
+   ],
+   "parentCategories": [
+    "Finance"
+   ],
+   "description": "<p>Sie möchten Mandate eigenverantwortlich betreuen, fachlich auf hohem Niveau arbeiten und dabei ohne Konzernstrukturen auskommen?</p><h3>Dann passen Sie zu Hengsteler &amp; Kühling.</h3><p>Wir beraten anspruchsvolle Mandanten mit klaren Prozessen, direkter Kommunikation und hoher fachlicher Qualität. Statt endloser Abstimmungen erwarten Sie kurze Wege, echte Verantwortung und unmittelbare Zusammenarbeit mit den Inhabern.</p><h3>Das erwartet Sie</h3><ul>\n<li><p>Eigenverantwortliche steuerliche Betreuung anspruchsvoller Mandate</p></li>\n<li><h3>Betreuung eines eigenen Mandantenstamms</h3></li>\n<li><p>Erstellung und Review von Jahresabschlüssen und Steuererklärungen</p></li>\n<li><h3>Fachliche Unterweisung der Assistenten</h3></li>\n<li><p>Steuerliche Gestaltungsberatung und betriebswirtschaftliche Fragestellungen</p></li>\n<li><p>Kommunikation mit Mandanten, Finanzbehörden und Institutionen</p></li>\n<li><p>Begleitung von Betriebsprüfungen und steuerlichen Sonderthemen</p></li>\n<li><p>Fachliche Unterstützung und Austausch im Team</p></li>\n<li><p>Direkte Zusammenarbeit mit der Kanzleileitung</p></li>\n</ul><h3>Das bringen Sie mit</h3><ul>\n<li><p>Erfolgreich abgeschlossenes Steuerberaterexamen</p></li>\n<li><p>Bestenfalls mit abgeschlossenem Studium im Bereich Betriebswirtschaft oder vergleichbar</p></li>\n<li><p>Strukturierte und eigenverantwortliche Arbeitsweise</p></li>\n<li><p>Hoher Qualitätsanspruch und analytisches Denken</p></li>\n<li><h3>Sicheres und professionelles Auftreten",
+   "pubDate": 1796051045,
+   "expiryDate": 1801235044,
+   "applicationLink": "https://himalayas.app/companies/hengsteler-kuhling-steuerberatungsgesellschaft-mbh/jobs/steuerberater-mit-mandatsverantwortung-m-w-d?utm_source=api",
+   "guid": "https://himalayas.app/companies/hengsteler-kuhling-steuerberatungsgesellschaft-mbh/jobs/steuerberater-mit-mandatsverantwortung-m-w-d"
+  },
+  {
+   "title": "Senior Software Engineer",
+   "excerpt": "Regulus Group: A Leading Air Traffic Management Company for the National Airspace was founded in 2002 and aptly named after the brightest star in the constellation Leo.",
+   "companyName": "Regulus Group",
+   "companySlug": "regulus-group",
+   "companyLogo": "https://cdn-images.himalayas.app/2lcpazqxnhsuqcydepfzdtsj7dta",
+   "employmentType": "Full Time",
+   "minSalary": 50000,
+   "maxSalary": 180000,
+   "salaryPeriod": "annual",
+   "seniority": [
+    "Senior"
+   ],
+   "currency": "USD",
+   "locationRestrictions": [
+    "United States"
+   ],
+   "timezoneRestrictions": [
+    -10,
+    -9,
+    -8,
+    -7,
+    -6,
+    -5,
+    14
+   ],
+   "categories": [
+    "Systems-Engineer",
+    "Software-Engineer"
+   ],
+   "parentCategories": [
+    "Operations",
+    "Developer"
+   ],
+   "description": "<p><a href=\"https://himalayas.app/companies/regulus-group\">Regulus Group</a>: A Leading Air Traffic Management Company for the National Airspace was founded in 2002 and aptly named after the brightest star in the constellation Leo. Headquartered in Woodstock, Virginia, our depth of experience integrated with a broad set of program management, finance, and operations research capabilities has enabled Regulus to become the premier systems engineering and program management services provider for the Federal Aviation Administration’s (FAA) most challenging programs.</p><p><a href=\"https://himalayas.app/companies/regulus-group\">Regulus Group</a> is a dynamic collective of highly skilled and exceptionally talented individuals with a broad range of expertise and capabilities. We offer unparalleled technical and program management support across all five directorates in the Program Management Organization (PMO), and we are fully committed to the PMO's mission, initiatives, processes, and requirements.</p><p>Our team provides in-depth knowledge and experience on all air traffic surveillance and automation systems deployed throughout the National Airspace System (NAS). We understand the intricacies involved in integrating new systems and technologies into the NAS while maintaining operational safety and efficiency. With over 20 years of presence in the aviation industry, <a href=\"https://himalayas.app/companies/regulus-group\">Regulus Group</a> has rightfully earned its reputation as a ",
+   "pubDate": 1796050970,
+   "expiryDate": 1801234970,
+   "applicationLink": "https://himalayas.app/companies/regulus-group/jobs/senior-software-engineer?utm_source=api",
+   "guid": "https://himalayas.app/companies/regulus-group/jobs/senior-software-engineer"
+  }
+ ]
+}
