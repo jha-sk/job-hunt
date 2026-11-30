@@ -62,3 +62,8 @@ def test_dedupe_slug_vs_display_name():
     assert slug == key(_job(company="Scale AI"))
     assert slug == key(_job(company="Scale-AI"))
     assert key(_job(company="grafanalabs")) == key(_job(company="Grafana Labs"))
+
+
+def test_suffix_only_company_does_not_collapse():
+    assert key(_job(company="Ltd")) != key(_job(company="Inc."))
+    assert key(_job(company="Ltd")).startswith("ltd|")

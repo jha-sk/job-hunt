@@ -12,10 +12,10 @@ def _words(text: str) -> list[str]:
 
 def _company(name: str) -> str:
     words = _words(name)
-    while words and words[-1] in _SUFFIXES:
-        words.pop()
-    # collapse whitespace/punctuation so "Scale AI" == "scaleai" == "Scale-AI"
-    return "".join(w for w in words if w not in _SUFFIXES)
+    kept = [w for w in words if w not in _SUFFIXES]
+    # collapse whitespace/punctuation so "Scale AI" == "scaleai" == "Scale-AI";
+    # if stripping suffixes empties the name (e.g. "Ltd"), keep the original words
+    return "".join(kept or words)
 
 
 def _title(title: str) -> str:

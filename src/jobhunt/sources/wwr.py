@@ -20,7 +20,9 @@ def parse(xml_text: str) -> list[Job]:
         raw = item.findtext("title") or ""
         company, sep, title = raw.partition(": ")
         if not sep:
-            company, title = item.findtext("author") or fallback, raw
+            company, title = "", raw
+        company = company.strip() or (item.findtext("author") or "").strip() or fallback
+        title = title.strip()
         try:
             posted = parsedate_to_datetime(item.findtext("pubDate") or "")
         except (TypeError, ValueError):

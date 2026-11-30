@@ -128,3 +128,16 @@ def test_wwr_skips_linkless_and_falls_back_company():
     jobs = parse(xml)
     assert len(jobs) == 1
     assert jobs[0].company == "WWR"
+
+
+def test_wwr_empty_company_prefix_falls_back():
+    from jobhunt.sources.wwr import parse
+
+    xml = (
+        "<rss><channel><title>WWR</title>"
+        "<item><title>: Staff Engineer</title><link>https://x/2</link>"
+        "<description>d</description></item></channel></rss>"
+    )
+    job = parse(xml)[0]
+    assert job.company == "WWR"
+    assert job.title == "Staff Engineer"
