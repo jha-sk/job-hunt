@@ -39,8 +39,15 @@ CREATE TABLE IF NOT EXISTS runs (
 """
 
 
+def _iso_utc(dt: datetime) -> str:
+    """ISO-8601 UTC; naive datetimes are treated as UTC."""
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=UTC)
+    return dt.astimezone(UTC).isoformat()
+
+
 def _now() -> str:
-    return datetime.now(UTC).isoformat()
+    return _iso_utc(datetime.now(UTC))
 
 
 class Store:
@@ -62,20 +69,22 @@ class Store:
             for job in jobs:
                 key = self._dedupe_key(job)
                 seen = self._conn.execute(
-                    "SELECT 1 FROM jobs WHERE dedupe_key = ?", (key,)
+                    "SELECT 1 FROM jobs WHERE id = ? OR dedupe_key = ?", (job.id, key)
                 ).fetchone()
                 if seen:
                     self._conn.execute(
-                        "UPDATE jobs SET last_seen = ? WHERE dedupe_key = ?",
-                        (now, key),
+                        "UPDATE jobs SET last_seen = ? WHERE id = ? OR dedupe_key = ?",
+                        (now, job.id, key),
                     )
                     continue
-                self._conn.execute(
-                    "INSERT INTO jobs (id, dedupe_key, json, first_seen, last_seen)"
+                cur = self._conn.execute(
+                    "INSERT OR IGNORE INTO jobs"
+                    " (id, dedupe_key, json, first_seen, last_seen)"
                     " VALUES (?, ?, ?, ?, ?)",
                     (job.id, key, job.model_dump_json(), now, now),
                 )
-                new.append(job)
+                if cur.rowcount:
+                    new.append(job)
         return new
 
     def save_score(
@@ -113,14 +122,13 @@ class Store:
         """Remove and return up to `limit` deferred job ids, oldest first."""
         with self._conn:
             rows = self._conn.execute(
-                "SELECT job_id FROM deferred ORDER BY created_at, job_id LIMIT ?",
+                "DELETE FROM deferred WHERE job_id IN ("
+                " SELECT job_id FROM deferred ORDER BY created_at, job_id LIMIT ?)"
+                " RETURNING job_id, created_at",
                 (limit,),
             ).fetchall()
-            ids = [row[0] for row in rows]
-            self._conn.executemany(
-                "DELETE FROM deferred WHERE job_id = ?", [(i,) for i in ids]
-            )
-        return ids
+        # RETURNING order is unspecified, so sort to keep oldest-first.
+        return [job_id for job_id, _ in sorted(rows, key=lambda r: (r[1], r[0]))]
 
     def record_run(
         self,
@@ -134,8 +142,8 @@ class Store:
                 "INSERT INTO runs (started_at, finished_at, status, summary_json)"
                 " VALUES (?, ?, ?, ?)",
                 (
-                    started_at.isoformat(),
-                    finished_at.isoformat(),
+                    _iso_utc(started_at),
+                    _iso_utc(finished_at),
                     status,
                     json.dumps(summary),
                 ),
