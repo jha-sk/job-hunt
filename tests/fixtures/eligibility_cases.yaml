@@ -598,3 +598,30 @@
     salary_text: "$120k-$140k"
   expect: STRETCH
   reasons: [years_stretch]
+
+- name: description_remote_beats_description_onsite
+  job:
+    id: "d-01"
+    source: "fixture"
+    company: "Parallax Works"
+    title: "Backend Engineer"
+    url: "https://example.com/jobs/d-01"
+    location: ""
+    description: "This is a remote role. We hold optional hybrid meetups in Bangalore."
+    salary_text: "₹24-30 LPA"
+  expect: ELIGIBLE
+  reasons: []
+
+- name: years_of_without_experience_not_counted
+  job:
+    id: "d-02"
+    source: "fixture"
+    company: "Harrow Freight"
+    title: "Backend Engineer"
+    url: "https://example.com/jobs/d-02"
+    location: "Remote"
+    remote: true
+    description: "We bring 12 years of operating history to every release. Remote team."
+    salary_text: "$100k-$120k"
+  expect: ELIGIBLE
+  reasons: []

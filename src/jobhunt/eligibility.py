@@ -5,7 +5,6 @@ from jobhunt.pay import parse_salary, passes_floor
 
 YEARS_RE = re.compile(r"(\d+)\s*\+?\s*(?:-\s*\d+\s*)?years?", re.IGNORECASE)
 EXPERIENCE_RE = re.compile(r"\b(?:experience\w*|exp)\b", re.IGNORECASE)
-OF_RE = re.compile(r"\s*of\b", re.IGNORECASE)
 REMOTE_RE = re.compile(r"\b(remote|work from home|wfh|anywhere)\b", re.IGNORECASE)
 ONSITE_RE = re.compile(r"\b(onsite|on-site|in-office|hybrid)\b", re.IGNORECASE)
 RESTRICTED_RE = re.compile(
@@ -47,14 +46,12 @@ def _india_located(location: str, profile: Profile) -> bool:
 def _experience_years(description: str) -> list[int]:
     """Years quoted in an experience context.
 
-    Counts "N+ years of ..." directly, or "N years" when experience/exp appears in the same sentence
-    within CONTEXT_CHARS of the number. A range counts by its lower bound.
+    Counts "N years" only when experience/exp appears in the same sentence within CONTEXT_CHARS
+    of the number (so "3+ years of backend experience" counts, "12 years of operating history"
+    does not). A range counts by its lower bound.
     """
     found = []
     for m in YEARS_RE.finditer(description):
-        if OF_RE.match(description, m.end()):
-            found.append(int(m.group(1)))
-            continue
         before = description[max(0, m.start() - CONTEXT_CHARS) : m.start()]
         after = description[m.end() : m.end() + CONTEXT_CHARS]
         local = SENTENCE_BREAK.split(before)[-1] + SENTENCE_BREAK.split(after)[0]
@@ -93,14 +90,12 @@ def check(
     head = f"{job.title}\n{job.location}"
     if job.remote is True or REMOTE_RE.search(head):
         mode = "remote"
-    elif (
-        (job.remote is False and job.location.strip())
-        or ONSITE_RE.search(head)
-        or ONSITE_RE.search(job.description)
-    ):
+    elif (job.remote is False and job.location.strip()) or ONSITE_RE.search(head):
         mode = "onsite"
     elif REMOTE_RE.search(job.description):
         mode = "remote"
+    elif ONSITE_RE.search(job.description):
+        mode = "onsite"
     else:
         mode = None
 
