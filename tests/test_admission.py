@@ -337,3 +337,31 @@ def test_cli_options(monkeypatch):
     cli.main(["eval", "--tier", "B"])
     cli.main(["eval", "--tier", "B", "--limit", "3"])
     assert got == [["--tier", "B", "--limit", "20"], ["--tier", "B", "--limit", "3"]]
+
+
+async def test_opencode_cli_model_evaluated_without_key_and_skipped_without_binary(
+    tmp_path, monkeypatch
+):
+    cfg = tmp_path / "models.yaml"
+    cfg.write_text(
+        yaml.safe_dump(
+            {
+                "A": [],
+                "B": [
+                    {"id": "opencode/x", "rpm": 6000, "rpd": 100, "family": "x", "transport": "opencode-cli"}
+                ],
+            }
+        )
+    )
+    seen = []
+
+    def factory(models_cfg, admitted):
+        seen.append(admitted)
+        return GoldRouter(n_wrong=0)
+
+    monkeypatch.setattr("shutil.which", lambda _n: "/bin/opencode")
+    await run_admission(cfg, "B", out_path=tmp_path / "a.json", router_factory=factory)
+    assert seen == [{"opencode/x"}]
+    monkeypatch.setattr("shutil.which", lambda _n: None)
+    res = await run_admission(cfg, "B", out_path=tmp_path / "b.json", router_factory=factory)
+    assert res["opencode/x"].skipped and len(seen) == 1

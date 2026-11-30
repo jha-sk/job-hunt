@@ -6,7 +6,6 @@ Usage: uv run python -m jobhunt.evals.admission --tier B   (needs API keys in en
 import argparse
 import asyncio
 import json
-import os
 import time
 from collections.abc import Callable
 from datetime import UTC, datetime
@@ -15,7 +14,13 @@ from pathlib import Path
 import yaml
 from pydantic import BaseModel
 
-from jobhunt.llm.router import AllModelsFailed, DeadlineReached, Router, TierExhausted
+from jobhunt.llm.router import (
+    AllModelsFailed,
+    DeadlineReached,
+    Router,
+    TierExhausted,
+    model_usable,
+)
 from jobhunt.llm.usage import UsageStore
 from jobhunt.models import Job
 from jobhunt.paths import admitted_path, data_dir
@@ -185,9 +190,9 @@ async def run_admission(
     results: dict[str, AdmissionResult] = {}
     for m in cfg[tier]:
         mid = m["id"]
-        if not os.environ.get(m.get("key_env", "")):
+        if not model_usable(m):
             results[mid] = AdmissionResult(
-                skipped=True, note=f"{m.get('key_env')} unset"
+                skipped=True, note=f"{m.get('key_env') or m.get('transport')} unavailable"
             )
         else:
             r = await evaluate(

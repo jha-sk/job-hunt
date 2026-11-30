@@ -12,6 +12,7 @@ import litellm
 import yaml
 from pydantic import BaseModel, ValidationError
 
+from jobhunt.llm import opencode_cli
 from jobhunt.llm.redact import redact
 from jobhunt.llm.usage import UsageStore
 
@@ -61,6 +62,13 @@ def _retry_after(exc: Exception) -> float:
 
 class _WaitCapReached(Exception):
     pass
+
+
+def model_usable(m: dict) -> bool:
+    """A model can be called when its key is set (litellm) or its CLI binary exists."""
+    if m.get("transport") == "opencode-cli":
+        return opencode_cli.available()
+    return bool(os.environ.get(m.get("key_env", "")))
 
 
 def _provider(m: dict) -> str:
@@ -149,9 +157,9 @@ class Router:
             mid = m["id"]
             if self.admitted is not None and mid not in self.admitted:
                 continue
-            key = os.environ.get(m.get("key_env", ""))
-            if not key:
+            if not model_usable(m):
                 continue  # unconfigured, not exhausted
+            key = os.environ.get(m.get("key_env", ""), "")
             if self.usage.is_exhausted(mid, m["rpd"]):
                 any_exhausted = True
                 continue
@@ -183,6 +191,7 @@ class Router:
         kwargs = {"api_key": key, "response_format": {"type": "json_object"}}
         if m.get("api_base"):
             kwargs["api_base"] = m["api_base"]
+        cli = m.get("transport") == "opencode-cli"
         parse_attempts = 0
         minute_waits = 0
         upstream_429s = 0
@@ -191,7 +200,15 @@ class Router:
             started = time.monotonic()
             try:
                 self.usage.record_call(mid, _provider(m))
-                resp = await litellm.acompletion(model=mid, messages=messages, **kwargs)
+                if cli:
+                    content = await opencode_cli.complete(mid, messages[0]["content"])
+                    tokens = 0
+                else:
+                    resp = await litellm.acompletion(model=mid, messages=messages, **kwargs)
+            except opencode_cli.OpenCodeUsageLimit as e:
+                self._log(mid, tier, False, started, 0, self._err_text(e, key))
+                self.usage.mark_exhausted(mid)
+                return None
             except litellm.RateLimitError as e:
                 self._log(mid, tier, False, started, 0, self._err_text(e, key))
                 if _DAILY.search(str(e)):
@@ -212,8 +229,9 @@ class Router:
                 if getattr(e, "status_code", None) == 429 and _DAILY.search(str(e)):
                     self.usage.mark_exhausted(mid)
                 return None
-            content = resp.choices[0].message.content or ""
-            tokens = getattr(getattr(resp, "usage", None), "total_tokens", 0) or 0
+            if not cli:
+                content = resp.choices[0].message.content or ""
+                tokens = getattr(getattr(resp, "usage", None), "total_tokens", 0) or 0
             try:
                 start, end = content.index("{"), content.rindex("}")
                 out = schema.model_validate_json(content[start : end + 1])

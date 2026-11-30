@@ -318,3 +318,185 @@ def test_models_yaml_openrouter_budget_and_order():
     gemma = "openrouter/google/gemma-4-26b-a4b-it:free"
     assert ids.index(light) < ids.index(vl) < ids.index(gemma)
     assert ids.index("gemini/gemini-3.5-flash-lite") < ids.index(light)
+
+
+# ---- opencode-cli transport -------------------------------------------------------------
+
+import shutil
+import stat
+import sys
+
+from jobhunt.llm import opencode_cli
+
+
+def _fake_opencode(tmp_path, monkeypatch, body: str) -> Path:
+    """Install a fake `opencode` on PATH. `body` is Python run with argv; it may print/exit."""
+    bindir = tmp_path / "bin"
+    bindir.mkdir(exist_ok=True)
+    exe = bindir / "opencode"
+    exe.write_text(
+        f"#!{sys.executable}\n"
+        "import json, os, sys\n"
+        "rec = {'argv': sys.argv[1:], 'cwd': os.getcwd(),\n"
+        "       'cfg': open('opencode.json').read() if os.path.exists('opencode.json') else None}\n"
+        f"with open({str(tmp_path / 'calls.jsonl')!r}, 'a') as f:\n"
+        "    f.write(json.dumps(rec) + '\\n')\n" + body
+    )
+    exe.chmod(exe.stat().st_mode | stat.S_IEXEC)
+    monkeypatch.setenv("PATH", f"{bindir}{os.pathsep}{os.environ['PATH']}")
+    return exe
+
+
+def _ok_body(text: str) -> str:
+    ev = [
+        {"type": "step_start", "part": {"type": "step-start"}},
+        {"type": "text", "part": {"type": "text", "text": text}},
+        {"type": "step_finish", "part": {"type": "step-finish"}},
+    ]
+    return "".join(f"print({json.dumps(json.dumps(e))})\n" for e in ev)
+
+
+LIMIT_BODY = (
+    "print(json.dumps({'type': 'error', 'error': {'type': 'provider.free-limit', "
+    "'message': 'Free usage limit reached', 'status': 429, 'response': {'body': "
+    "'FreeUsageLimitError: Free models work in OpenCode'}}}))\nsys.exit(1)\n"
+)
+
+
+def _oc_cfg(tmp_path: Path, ids=("opencode/m1", "opencode/m2")) -> Path:
+    models = [
+        {"id": i, "rpm": 1000, "rpd": 100, "family": i, "transport": "opencode-cli"} for i in ids
+    ]
+    p = tmp_path / "oc.yaml"
+    p.write_text(yaml.safe_dump({"providers": {"opencode": {"rpd": 200}}, "A": models, "B": []}))
+    return p
+
+
+def _oc_router(tmp_path, **kw):
+    kw.setdefault("sleep", _nosleep)
+    return Router(_oc_cfg(tmp_path), log_path=tmp_path / "llm.jsonl", **kw)
+
+
+def _recorded(tmp_path):
+    return [json.loads(x) for x in (tmp_path / "calls.jsonl").read_text().splitlines()]
+
+
+async def test_opencode_returns_parsed_model(tmp_path, monkeypatch):
+    _fake_opencode(tmp_path, monkeypatch, _ok_body('here: {"v": 7}'))
+    usage = UsageStore(tmp_path / "u.db")
+    assert (await _oc_router(tmp_path, usage=usage).structured("A", "hi", Out)).v == 7
+    argv = _recorded(tmp_path)[0]["argv"]
+    assert argv[0] == "run" and "opencode/m1" in argv and "--archived" in argv
+    assert "--auto" not in argv and "--format" in argv
+    assert usage.provider_calls_today("opencode") == 1
+    line = json.loads((tmp_path / "llm.jsonl").read_text().splitlines()[-1])
+    assert line["ok"] is True and line["tokens"] == 0 and line["model"] == "opencode/m1"
+
+
+async def test_opencode_usage_limit_marks_exhausted_and_next_model(tmp_path, monkeypatch):
+    _fake_opencode(
+        tmp_path,
+        monkeypatch,
+        "if 'opencode/m1' in sys.argv:\n"
+        + "".join("    " + ln + "\n" for ln in LIMIT_BODY.splitlines())
+        + "else:\n"
+        + "".join("    " + ln + "\n" for ln in _ok_body('{"v": 2}').splitlines()),
+    )
+    usage = UsageStore(tmp_path / "u.db")
+    r = _oc_router(tmp_path, usage=usage)
+    assert (await r.structured("A", "hi", Out)).v == 2
+    assert usage.is_exhausted("opencode/m1", 100)
+    await r.structured("A", "hi", Out)
+    models = [next(a for a in c["argv"] if a.startswith("opencode/")) for c in _recorded(tmp_path)]
+    assert models == ["opencode/m1", "opencode/m2", "opencode/m2"]
+
+
+async def test_opencode_all_limited_raises_tier_exhausted(tmp_path, monkeypatch):
+    _fake_opencode(tmp_path, monkeypatch, LIMIT_BODY)
+    with pytest.raises(TierExhausted):
+        await _oc_router(tmp_path).structured("A", "hi", Out)
+
+
+async def test_opencode_timeout_moves_to_next_model(tmp_path, monkeypatch):
+    _fake_opencode(
+        tmp_path,
+        monkeypatch,
+        "if 'opencode/m1' in sys.argv:\n    import time; time.sleep(30)\n"
+        + "".join(ln + "\n" for ln in _ok_body('{"v": 3}').splitlines()),
+    )
+    monkeypatch.setattr(opencode_cli, "DEFAULT_TIMEOUT_S", 0.5)
+    usage = UsageStore(tmp_path / "u.db")
+    r = _oc_router(tmp_path, usage=usage)
+    assert (await r.structured("A", "hi", Out)).v == 3
+    assert not usage.is_exhausted("opencode/m1", 100)
+
+
+async def test_opencode_nonzero_exit_moves_on(tmp_path, monkeypatch):
+    _fake_opencode(
+        tmp_path,
+        monkeypatch,
+        "if 'opencode/m1' in sys.argv:\n    print('boom'); sys.exit(3)\n"
+        + "".join(ln + "\n" for ln in _ok_body('{"v": 4}').splitlines()),
+    )
+    assert (await _oc_router(tmp_path).structured("A", "hi", Out)).v == 4
+
+
+async def test_opencode_bad_json_retries_once_then_next(tmp_path, monkeypatch):
+    _fake_opencode(
+        tmp_path,
+        monkeypatch,
+        "if 'opencode/m1' in sys.argv:\n"
+        + "".join("    " + ln + "\n" for ln in _ok_body("no json").splitlines())
+        + "else:\n"
+        + "".join("    " + ln + "\n" for ln in _ok_body('{"v": 5}').splitlines()),
+    )
+    assert (await _oc_router(tmp_path).structured("A", "hi", Out)).v == 5
+    assert len(_recorded(tmp_path)) == 3
+
+
+async def test_opencode_missing_binary_skipped(tmp_path, monkeypatch):
+    monkeypatch.setenv("PATH", str(tmp_path / "empty"))
+    assert shutil.which("opencode") is None
+    usage = UsageStore(tmp_path / "u.db")
+    r = _oc_router(tmp_path, usage=usage)
+    with pytest.raises(AllModelsFailed):
+        await r.structured("A", "hi", Out)
+    assert not usage.is_exhausted("opencode/m1", 100)
+
+
+async def test_opencode_runs_in_temp_dir_with_deny_all_config(tmp_path, monkeypatch):
+    _fake_opencode(tmp_path, monkeypatch, _ok_body('{"v": 1}'))
+    repo = Path(__file__).resolve().parents[1]
+    monkeypatch.chdir(repo)
+    await _oc_router(tmp_path).structured("A", "hi", Out)
+    rec = _recorded(tmp_path)[0]
+    cwd = Path(rec["cwd"]).resolve()
+    assert repo != cwd and repo not in cwd.parents and cwd not in (repo / "src", repo / "tests")
+    perm = json.loads(rec["cfg"])["permission"]
+    for tool in ("edit", "bash", "webfetch", "write", "read", "task"):
+        assert perm[tool] == "deny"
+    assert perm["*"] == "deny"
+    assert not cwd.exists()  # temp dir deleted afterwards
+
+
+async def test_opencode_long_prompt_uses_file(tmp_path, monkeypatch):
+    _fake_opencode(tmp_path, monkeypatch, _ok_body('{"v": 1}'))
+    await opencode_cli.complete("opencode/m1", "x" * 200_000, 10)
+    argv = _recorded(tmp_path)[0]["argv"]
+    assert not any(len(a) > 100_000 for a in argv)
+    assert any(a == "--file" or a.startswith("--file=") or a == "-f" for a in argv)
+
+
+def test_models_yaml_opencode_entries():
+    cfg = yaml.safe_load((Path(__file__).resolve().parents[1] / "config" / "models.yaml").read_text())
+    assert cfg["providers"]["opencode"]["rpd"] == 200
+    for tier in ("A", "B"):
+        for m in cfg[tier]:
+            if m["id"].startswith("opencode/"):
+                assert m["transport"] == "opencode-cli" and "key_env" not in m and m["rpm"] == 10
+    b = [m["id"] for m in cfg["B"]]
+    a = [m["id"] for m in cfg["A"]]
+    assert b.index("gemini/gemini-3.5-flash-lite") < b.index("opencode/nemotron-3.5-lightning-free")
+    assert b.index("opencode/hy4-flash-free") < b.index("openrouter/nvidia/nemotron-3.5-lightning:free")
+    assert a.index("gemini/gemini-3.8-flash") < a.index("opencode/deepseek-v4.1-flash-free")
+    assert a.index("opencode/big-pickle") < a.index("groq/openai/gpt-oss-120b")
