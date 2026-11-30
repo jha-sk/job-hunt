@@ -1,0 +1,148 @@
+"""Model admission eval: a model enters a tier only if it passes on the gold JDs.
+
+Usage: uv run python -m jobhunt.evals.admission --tier B   (needs API keys in env)
+"""
+
+import argparse
+import asyncio
+import json
+import os
+from collections.abc import Callable
+from datetime import UTC, datetime
+from pathlib import Path
+
+import yaml
+from pydantic import BaseModel
+
+from jobhunt.llm.router import Router
+from jobhunt.models import Job
+from jobhunt.score import JDFacts, extract, normalize_skill
+
+REPO_ROOT = Path(__file__).resolve().parents[3]
+GOLD_DIR = REPO_ROOT / "evals" / "gold"
+MODELS_CFG = REPO_ROOT / "config" / "models.yaml"
+ADMITTED_PATH = REPO_ROOT / "data-private" / "state" / "admitted.json"
+MIN_ACCURACY = 0.90
+MIN_RECALL = 0.80
+
+
+class AdmissionResult(BaseModel):
+    json_valid_rate: float = 0.0
+    field_accuracy: float = 0.0
+    admitted: bool = False
+    skipped: bool = False
+    note: str | None = None
+
+
+def load_gold(gold_dir: Path = GOLD_DIR) -> list[dict]:
+    return [json.loads(p.read_text()) for p in sorted(gold_dir.glob("jd_*.json"))]
+
+
+def must_have_recall(got: list[str], gold: list[str]) -> float:
+    if not gold:
+        return 1.0
+    have = {normalize_skill(g) for g in got}
+    return sum(normalize_skill(g) in have for g in gold) / len(gold)
+
+
+def score_facts(got: JDFacts, gold: JDFacts) -> float:
+    checks = [
+        got.remote_scope == gold.remote_scope,
+        got.years_min == gold.years_min,  # None == None passes
+        got.seniority == gold.seniority,
+        must_have_recall(got.must_haves, gold.must_haves) >= MIN_RECALL,
+    ]
+    return sum(checks) / len(checks)
+
+
+def _job(rec: dict) -> Job:
+    return Job(
+        id=rec["source_url"],
+        source="gold",
+        company=rec["company"],
+        title=rec["title"],
+        url=rec["source_url"],
+        location="",
+        description=rec["description"],
+    )
+
+
+async def evaluate(router, gold: list[dict]) -> AdmissionResult:
+    """Run extract() over every gold JD with this router; score validity and accuracy."""
+    valid, acc = 0, 0.0
+    for rec in gold:
+        try:
+            got = await extract(_job(rec), router)
+        except Exception:  # noqa: BLE001, S112 - no valid structured output counts as invalid
+            continue
+        valid += 1
+        acc += score_facts(got, JDFacts(**rec["gold"]))
+    n = len(gold) or 1
+    rate, accuracy = valid / n, acc / n
+    return AdmissionResult(
+        json_valid_rate=rate,
+        field_accuracy=accuracy,
+        admitted=rate == 1.0 and accuracy >= MIN_ACCURACY,
+    )
+
+
+def _default_factory(models_cfg: Path, admitted: set[str]) -> Router:
+    return Router(models_cfg, admitted=admitted)
+
+
+async def run_admission(
+    router_cfg: Path,
+    tier: str,
+    *,
+    gold_dir: Path = GOLD_DIR,
+    out_path: Path = ADMITTED_PATH,
+    router_factory: Callable[[Path, set[str]], object] = _default_factory,
+) -> dict[str, AdmissionResult]:
+    cfg = yaml.safe_load(Path(router_cfg).read_text())
+    gold = load_gold(gold_dir)
+    results: dict[str, AdmissionResult] = {}
+    for m in cfg[tier]:
+        mid = m["id"]
+        if not os.environ.get(m.get("key_env", "")):
+            results[mid] = AdmissionResult(
+                skipped=True, note=f"{m.get('key_env')} unset"
+            )
+            continue
+        results[mid] = await evaluate(router_factory(Path(router_cfg), {mid}), gold)
+
+    prev = json.loads(out_path.read_text()) if out_path.exists() else {}
+    state = {
+        "A": prev.get("A", []),
+        "B": prev.get("B", []),
+        "results": prev.get("results", {}),
+        "evaluated_at": datetime.now(UTC).isoformat(),
+    }
+    state[tier] = [mid for mid, r in results.items() if r.admitted]
+    state["results"].update({mid: r.model_dump() for mid, r in results.items()})
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(json.dumps(state, indent=2))
+    return results
+
+
+def _print_table(results: dict[str, AdmissionResult]) -> None:
+    print(f"{'model':60} {'valid':>6} {'acc':>6}  verdict")
+    for mid, r in results.items():
+        verdict = (
+            f"SKIPPED ({r.note})"
+            if r.skipped
+            else ("ADMITTED" if r.admitted else "REJECTED")
+        )
+        print(f"{mid:60} {r.json_valid_rate:6.2f} {r.field_accuracy:6.2f}  {verdict}")
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--tier", required=True, choices=["A", "B"])
+    ap.add_argument("--config", type=Path, default=MODELS_CFG)
+    ap.add_argument("--out", type=Path, default=ADMITTED_PATH)
+    args = ap.parse_args()
+    _print_table(asyncio.run(run_admission(args.config, args.tier, out_path=args.out)))
+
+
+if __name__ == "__main__":
+    main()
