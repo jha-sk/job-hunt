@@ -13,6 +13,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: daily
+  cancel-in-progress: false
+
 jobs:
   run:
     runs-on: ubuntu-24.04
@@ -49,7 +53,7 @@ jobs:
         run: uv run jobhunt run --non-interactive
 
       - name: Commit state to data repo
-        if: always()
+        if: always() && inputs.dry_run != true
         working-directory: data-private
         env:
           GIT_AUTHOR_NAME: github-actions[bot]

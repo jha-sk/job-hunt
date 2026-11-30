@@ -87,7 +87,7 @@ def scan_line(line: str, deny: list[str]) -> set[str]:
 def scan(root: Path, deny: list[str]) -> list[str]:
     findings: list[str] = []
     for rel in collect_files(root):
-        if rel.endswith(DB_SUFFIXES):
+        if rel.lower().endswith(DB_SUFFIXES):
             findings.append(f"{rel}:0: db-file")
         text = (root / rel).read_bytes().decode("utf-8", errors="replace")
         for number, line in enumerate(text.splitlines(), start=1):

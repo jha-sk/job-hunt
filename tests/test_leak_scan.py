@@ -32,6 +32,19 @@ def test_leak_scan_flags_phone_and_db(tmp_path):
     assert "state.db" in result.stdout
 
 
+def test_leak_scan_flags_uppercase_db_suffix(tmp_path):
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    (tree / "STATE.DB").write_bytes(b"SQLite format 3\x00")
+    deny = tmp_path / "deny.txt"
+    deny.write_text("")
+
+    result = run_scan(tree, deny)
+
+    assert result.returncode == 1
+    assert "STATE.DB:0: db-file" in result.stdout
+
+
 def test_leak_scan_passes_clean_tree(tmp_path):
     tree = tmp_path / "tree"
     tree.mkdir()
