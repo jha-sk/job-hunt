@@ -4,8 +4,14 @@ from pathlib import Path
 import pytest
 import yaml
 
-from jobhunt.evals.admission import evaluate, normalize_skill, run_admission
-from jobhunt.score import JDFacts
+from jobhunt.evals.admission import (
+    evaluate,
+    must_have_recall,
+    run_admission,
+    score_facts,
+)
+from jobhunt.llm.router import TierExhausted
+from jobhunt.score import JDFacts, normalize_skill
 
 GOLD_DIR = Path(__file__).resolve().parent.parent / "evals" / "gold"
 
@@ -51,6 +57,7 @@ def test_gold_set_shape():
         assert g["source_url"].startswith("http") and g["company"] and g["title"]
         assert len(g["description"]) <= 12000
         JDFacts(**g["gold"])
+    assert sum(not g["gold"]["must_haves"] for g in gold) <= 5
 
 
 def test_normalize_skill():
@@ -115,3 +122,76 @@ async def test_run_admission_writes_file(tmp_path, monkeypatch):
     assert data["B"] == ["good"] and data["A"] == []
     assert set(data["results"]) >= {"good", "bad", "nokey"}
     assert "evaluated_at" in data
+
+
+def test_empty_gold_must_haves_is_not_a_free_pass():
+    assert must_have_recall([], []) == 1.0
+    assert must_have_recall(["Go"], []) == 1.0
+    assert must_have_recall(["Go", "Rust", "SQL", "AWS"], []) == 0.0
+    g = JDFacts(
+        must_haves=[],
+        nice_to_haves=[],
+        years_min=None,
+        remote_scope="unknown",
+        onsite_city=None,
+        salary_text=None,
+        seniority="unknown",
+    )
+    over = g.model_copy(update={"must_haves": ["a", "b", "c", "d"]})
+    assert score_facts(g, g) == 1.0
+    assert score_facts(over, g) == 0.75
+
+
+class RaisingRouter:
+    def __init__(self, exc):
+        self.exc = exc
+
+    async def structured(self, tier, prompt, schema):
+        raise self.exc
+
+
+async def test_tier_exhausted_is_inconclusive_not_rejected():
+    r = await evaluate(RaisingRouter(TierExhausted("B")), _gold())
+    assert r.inconclusive and not r.admitted
+    assert r.note and "exhausted" in r.note
+
+
+async def test_other_exceptions_are_logged_in_note():
+    r = await evaluate(RaisingRouter(RuntimeError("boom")), _gold())
+    assert not r.inconclusive and not r.admitted and r.json_valid_rate == 0.0
+    assert "RuntimeError" in r.note and "boom" in r.note
+
+
+async def test_run_admission_keeps_prior_status_for_skipped_and_inconclusive(
+    tmp_path, monkeypatch
+):
+    def m(i, env):
+        return {"id": i, "rpm": 6000, "rpd": 100, "family": i, "key_env": env}
+
+    cfg = tmp_path / "models.yaml"
+    cfg.write_text(
+        yaml.safe_dump(
+            {"A": [], "B": [m("nokey", "K_NONE"), m("quota", "K_Q"), m("fresh", "K_Q")]}
+        )
+    )
+    monkeypatch.setenv("K_Q", "x")
+    monkeypatch.delenv("K_NONE", raising=False)
+    out = tmp_path / "admitted.json"
+    prior = {"nokey": {"admitted": True}, "quota": {"admitted": True}}
+    out.write_text(
+        json.dumps(
+            {"A": ["x"], "B": ["nokey", "quota"], "results": prior, "evaluated_at": "t"}
+        )
+    )
+
+    def factory(models_cfg, admitted):
+        return (
+            RaisingRouter(TierExhausted("B")) if admitted == {"quota"} else GoldRouter()
+        )
+
+    results = await run_admission(cfg, "B", out_path=out, router_factory=factory)
+    assert results["quota"].inconclusive and results["nokey"].skipped
+    data = json.loads(out.read_text())
+    assert data["B"] == ["nokey", "quota", "fresh"]
+    assert data["A"] == ["x"]
+    assert data["results"]["quota"] == {"admitted": True}  # prior record kept

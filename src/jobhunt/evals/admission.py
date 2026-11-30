@@ -14,7 +14,7 @@ from pathlib import Path
 import yaml
 from pydantic import BaseModel
 
-from jobhunt.llm.router import Router
+from jobhunt.llm.router import Router, TierExhausted
 from jobhunt.models import Job
 from jobhunt.score import JDFacts, extract, normalize_skill
 
@@ -31,6 +31,7 @@ class AdmissionResult(BaseModel):
     field_accuracy: float = 0.0
     admitted: bool = False
     skipped: bool = False
+    inconclusive: bool = False  # quota hit: neither admitted nor rejected
     note: str | None = None
 
 
@@ -39,8 +40,8 @@ def load_gold(gold_dir: Path = GOLD_DIR) -> list[dict]:
 
 
 def must_have_recall(got: list[str], gold: list[str]) -> float:
-    if not gold:
-        return 1.0
+    if not gold:  # no explicit requirements: pass only if the model invents at most one
+        return 1.0 if len(got) <= 1 else 0.0
     have = {normalize_skill(g) for g in got}
     return sum(normalize_skill(g) in have for g in gold) / len(gold)
 
@@ -70,19 +71,35 @@ def _job(rec: dict) -> Job:
 async def evaluate(router, gold: list[dict]) -> AdmissionResult:
     """Run extract() over every gold JD with this router; score validity and accuracy."""
     valid, acc = 0, 0.0
+    errors: list[str] = []
+    exhausted = False
     for rec in gold:
         try:
             got = await extract(_job(rec), router)
-        except Exception:  # noqa: BLE001, S112 - no valid structured output counts as invalid
+        except TierExhausted as e:
+            exhausted = True
+            errors.append(f"exhausted: {e}")
+            continue
+        except Exception as e:  # noqa: BLE001 - no valid structured output counts as invalid
+            errors.append(f"{type(e).__name__}: {e}")
             continue
         valid += 1
         acc += score_facts(got, JDFacts(**rec["gold"]))
     n = len(gold) or 1
     rate, accuracy = valid / n, acc / n
+    note = "; ".join(sorted(set(errors))[:3]) or None
+    if exhausted:
+        return AdmissionResult(
+            json_valid_rate=rate,
+            field_accuracy=accuracy,
+            inconclusive=True,
+            note=f"inconclusive (quota hit): {note}",
+        )
     return AdmissionResult(
         json_valid_rate=rate,
         field_accuracy=accuracy,
         admitted=rate == 1.0 and accuracy >= MIN_ACCURACY,
+        note=note,
     )
 
 
@@ -111,14 +128,23 @@ async def run_admission(
         results[mid] = await evaluate(router_factory(Path(router_cfg), {mid}), gold)
 
     prev = json.loads(out_path.read_text()) if out_path.exists() else {}
+    prior_admitted = prev.get(tier, [])
     state = {
         "A": prev.get("A", []),
         "B": prev.get("B", []),
         "results": prev.get("results", {}),
         "evaluated_at": datetime.now(UTC).isoformat(),
     }
-    state[tier] = [mid for mid, r in results.items() if r.admitted]
-    state["results"].update({mid: r.model_dump() for mid, r in results.items()})
+    # skipped / inconclusive models keep their prior status and prior result record
+    state[tier] = [
+        mid
+        for mid, r in results.items()
+        if (mid in prior_admitted if (r.skipped or r.inconclusive) else r.admitted)
+    ]
+    for mid, r in results.items():
+        if (r.skipped or r.inconclusive) and mid in state["results"]:
+            continue
+        state["results"][mid] = r.model_dump()
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(json.dumps(state, indent=2))
     return results

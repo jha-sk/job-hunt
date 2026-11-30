@@ -40,6 +40,7 @@ class FitResult(BaseModel):
     score: int
     matched: list[str]
     missing: list[str]
+    flags: list[str] = []
 
 
 def normalize_skill(s: str) -> str:
@@ -101,16 +102,20 @@ def _weight(requirement: str, profile: Profile) -> float:
     return best
 
 
-def _mean(weights: list[float]) -> float:
-    return sum(weights) / len(weights) if weights else 1.0
+def _mean(weights: list[float], empty: float = 1.0) -> float:
+    return sum(weights) / len(weights) if weights else empty
 
 
 def fit(facts: JDFacts, profile: Profile) -> FitResult:
+    """Empty must side is neutral (0.5) and flagged; empty nice side counts 1.0."""
     must = [(m, _weight(m, profile)) for m in facts.must_haves]
     nice = [_weight(n, profile) for n in facts.nice_to_haves]
-    score = round(100 * (0.8 * _mean([w for _, w in must]) + 0.2 * _mean(nice)))
+    score = round(
+        100 * (0.8 * _mean([w for _, w in must], empty=0.5) + 0.2 * _mean(nice))
+    )
     return FitResult(
         score=score,
         matched=[m for m, w in must if w > 0],
         missing=[m for m, w in must if w == 0],
+        flags=[] if must else ["no_explicit_requirements"],
     )

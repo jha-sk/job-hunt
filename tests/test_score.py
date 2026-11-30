@@ -55,8 +55,14 @@ def test_fit_aliases_word_boundary_and_exposure():
     assert fit(_facts(["Go"]), p).score == round(100 * (0.8 * 0.3 + 0.2))
 
 
-def test_fit_empty_lists_are_full_marks():
-    assert fit(_facts([]), _profile()).score == 100
+def test_fit_empty_must_is_neutral_and_flagged():
+    r = fit(_facts([]), _profile())
+    assert r.score == 60  # 0.8 * 0.5 + 0.2 * 1.0
+    assert r.flags == ["no_explicit_requirements"]
+    p = _profile(Skill(name="Go", level="strong"))
+    r = fit(_facts([], ["Go"]), p)
+    assert r.score == 60 and r.flags == ["no_explicit_requirements"]
+    assert fit(_facts(["Go"]), p).flags == []
 
 
 class FakeRouter:
