@@ -147,6 +147,6 @@ async def test_per_minute_429_sleeps_and_retries(tmp_path, calls):
 async def test_prompt_is_redacted_before_send(tmp_path, calls):
     calls.behavior.update(a1='{"v":1}')
     r = mk(tmp_path, secrets=["Asha Verma"])
-    await r.structured("A", "Asha Verma mail a@b.com phone +91 98765 43210", Out)
+    await r.structured("A", "Asha Verma mail a@example.com phone +91 98765 43210", Out)  # leak-scan: allow
     sent = json.dumps(calls[0][1])
-    assert "Asha" not in sent and "a@b.com" not in sent and "98765" not in sent
+    assert "Asha" not in sent and "a@example.com" not in sent and "98765" not in sent  # leak-scan: allow

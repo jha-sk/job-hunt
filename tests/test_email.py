@@ -46,7 +46,7 @@ def test_digest_renders():
 
 
 def test_digest_hides_redaction_values_and_shows_flags_and_failures():
-    secret = "+91 98765 43210"
+    secret = "+91 98765 43210"  # leak-scan: allow
     s = _summary(
         [_ranked(1, Eligibility.ELIGIBLE, title=f"Eng {secret}", flags=["no_explicit_requirements"])],
         failed=["notify"],
@@ -77,16 +77,16 @@ def test_send_digest_uses_gmail_ssl(monkeypatch):
             calls["msg"] = msg
 
     monkeypatch.setattr(mail.smtplib, "SMTP_SSL", FakeSMTP)
-    mail.send_digest(_summary([_ranked(1, Eligibility.ELIGIBLE)]), "a@g.com", "pw", "to@x.com")
+    mail.send_digest(_summary([_ranked(1, Eligibility.ELIGIBLE)]), "a@example.com", "pw", "to@example.com")
     assert calls["addr"] == ("smtp.gmail.com", 465)
-    assert calls["login"] == ("a@g.com", "pw")
-    assert calls["msg"]["To"] == "to@x.com"
+    assert calls["login"] == ("a@example.com", "pw")
+    assert calls["msg"]["To"] == "to@example.com"
 
 
 def test_redaction_scrubs_fields_not_markup():
-    s = _summary([_ranked(1, Eligibility.ELIGIBLE, title="Yes we hire +91 98765 43210")])
+    s = _summary([_ranked(1, Eligibility.ELIGIBLE, title="Yes we hire +91 98765 43210")])  # leak-scan: allow
     s.top[0].job.url = "https://jobs.example.com/yes/1"
-    html = mail.render_digest(s, secrets=["+91 98765 43210"])
+    html = mail.render_digest(s, secrets=["+91 98765 43210"])  # leak-scan: allow
     assert "98765" not in html
     assert "Yes we hire" in html
     assert 'href="https://jobs.example.com/yes/1"' in html and "<table>" in html
@@ -109,5 +109,5 @@ def test_subject_uses_post_recheck_counts_and_body_labels_prescreen():
     import pytest
     with pytest.MonkeyPatch.context() as mp:
         mp.setattr(mail.smtplib, "SMTP_SSL", FakeSMTP)
-        mail.send_digest(s, "a@g.com", "pw", "to@x.com")
+        mail.send_digest(s, "a@example.com", "pw", "to@example.com")
     assert "1 eligible" in calls["msg"]["Subject"] and "9" not in calls["msg"]["Subject"]

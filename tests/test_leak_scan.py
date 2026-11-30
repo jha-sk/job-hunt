@@ -57,3 +57,48 @@ def test_leak_scan_passes_clean_tree(tmp_path):
 
     assert result.returncode == 0, result.stdout
     assert result.stdout == ""
+
+
+def test_pragma_suppresses_phone_and_email_but_not_denied(tmp_path):
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    phone = "+9" + "1 9876" + "5 43210"
+    (tree / "a.txt").write_text(
+        f"call {phone}  # leak-scan: allow\n"
+        "mail bob@" + "corp.io  # leak-scan: allow\n"
+        "secret corp thing  # leak-scan: allow\n"
+    )
+    deny = tmp_path / "deny.txt"
+    deny.write_text("secret corp\n")
+
+    result = run_scan(tree, deny)
+
+    assert result.returncode == 1
+    assert result.stdout.splitlines() == ["a.txt:3: denied"]
+
+
+def test_phone_exempt_globs_skip_phone_but_not_email_or_deny(tmp_path):
+    tree = tmp_path / "tree"
+    (tree / "tests" / "fixtures").mkdir(parents=True)
+    (tree / "evals" / "gold").mkdir(parents=True)
+    phone = "+9" + "1 9876" + "5 43210"
+    (tree / "tests" / "fixtures" / "f.json").write_text(f"{phone}\nbob@" + "corp.io\nsecret corp\n")
+    (tree / "evals" / "gold" / "g.json").write_text(f"{phone}\n")
+    deny = tmp_path / "deny.txt"
+    deny.write_text("secret corp\n")
+
+    result = run_scan(tree, deny)
+
+    assert sorted(result.stdout.splitlines()) == [
+        "tests/fixtures/f.json:2: email",
+        "tests/fixtures/f.json:3: denied",
+    ]
+
+
+def test_real_repo_tree_has_no_findings(tmp_path):
+    deny = tmp_path / "deny.txt"
+    deny.write_text("")
+
+    result = run_scan(REPO_ROOT, deny)
+
+    assert result.returncode == 0, result.stdout

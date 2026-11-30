@@ -179,12 +179,12 @@ async def test_non_dry_run_without_email_env_fails_notify(tmp_path, monkeypatch)
 
 async def test_digest_has_no_profile_pii(tmp_path, monkeypatch):
     monkeypatch.setenv("JOBHUNT_REDACT", "Zorp Secret")
-    (tmp_path / "answers.yaml").write_text("phone: '+91 98765 43210'\nnested:\n  email: a@b.com\n")
+    (tmp_path / "answers.yaml").write_text("phone: '+91 98765 43210'\nnested:\n  email: a@example.com\n")  # leak-scan: allow
     with respx.mock(assert_all_called=False) as r:
         _mock(r)
         await run(_cfg(tmp_path, StubRouter()))
     html = next((tmp_path / "logs").glob("digest-*.html")).read_text()
-    for v in ("Zorp Secret", "98765 43210", "a@b.com"):
+    for v in ("Zorp Secret", "98765 43210", "a@example.com"):  # leak-scan: allow
         assert v not in html
 
 
@@ -193,12 +193,12 @@ def test_redaction_secrets_skip_common_words(tmp_path, monkeypatch):
 
     monkeypatch.delenv("JOBHUNT_REDACT", raising=False)
     (tmp_path / "answers.yaml").write_text(
-        "relocate: 'Yes'\ncountry: India\nyears: 5\nphone: '+91 98765 43210'\n"
+        "relocate: 'Yes'\ncountry: India\nyears: 5\nphone: '+91 98765 43210'\n"  # leak-scan: allow
         "addr: 12 Park Street Delhi\nmail: me@example.com\n"
     )
     got = redaction_secrets(tmp_path)
     assert "Yes" not in got and "India" not in got and "5" not in got
-    assert "+91 98765 43210" in got and "me@example.com" in got and "12 Park Street Delhi" in got
+    assert "+91 98765 43210" in got and "me@example.com" in got and "12 Park Street Delhi" in got  # leak-scan: allow
 
 
 def test_cli_exit_code_and_dry_run_env(monkeypatch):

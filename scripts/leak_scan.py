@@ -7,6 +7,7 @@ Kinds: denied, email, phone, db-file (db-file is reported at line 0).
 """
 
 import argparse
+import fnmatch
 import os
 import re
 import subprocess
@@ -16,6 +17,9 @@ from pathlib import Path
 SKIP_DIRS = {".git", ".venv", ".superpowers", "__pycache__"}
 DB_SUFFIXES = (".db", ".sqlite")
 ALLOWED_EMAIL_DOMAINS = {"example.com", "users.noreply.github.com"}
+
+PHONE_EXEMPT_GLOBS = ("tests/fixtures/**", "evals/gold/**")
+PRAGMA = "leak-scan: allow"  # suppresses phone/email findings on that line, never `denied`
 
 EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 # Indian mobile (optionally +91 prefixed, optional space/hyphen grouping) or E.164.
@@ -71,15 +75,21 @@ def email_allowed(match: str) -> bool:
     return match.lower().startswith("noreply@") or domain in ALLOWED_EMAIL_DOMAINS
 
 
-def scan_line(line: str, deny: list[str]) -> set[str]:
+def phone_exempt(rel: str) -> bool:
+    return any(fnmatch.fnmatch(rel, g) for g in PHONE_EXEMPT_GLOBS)
+
+
+def scan_line(line: str, deny: list[str], check_phone: bool = True) -> set[str]:
     kinds: set[str] = set()
     lowered = line.lower()
     if any(term in lowered for term in deny):
         kinds.add("denied")
+    if PRAGMA in line:
+        return kinds
     for match in EMAIL_RE.finditer(line):
         if not email_allowed(match.group(0)):
             kinds.add("email")
-    if any(rx.search(line) for rx in PHONE_RES):
+    if check_phone and any(rx.search(line) for rx in PHONE_RES):
         kinds.add("phone")
     return kinds
 
@@ -90,8 +100,9 @@ def scan(root: Path, deny: list[str]) -> list[str]:
         if rel.lower().endswith(DB_SUFFIXES):
             findings.append(f"{rel}:0: db-file")
         text = (root / rel).read_bytes().decode("utf-8", errors="replace")
+        check_phone = not phone_exempt(rel)
         for number, line in enumerate(text.splitlines(), start=1):
-            for kind in sorted(scan_line(line, deny)):
+            for kind in sorted(scan_line(line, deny, check_phone)):
                 findings.append(f"{rel}:{number}: {kind}")
     return findings
 
