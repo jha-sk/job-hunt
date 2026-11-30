@@ -304,7 +304,7 @@
     url: "https://example.com/jobs/y-02"
     location: "Remote - India"
     remote: true
-    description: "Requires 3-4 years building web services. Remote-first team."
+    description: "Requires 3-4 years of experience building web services. Remote-first team."
     salary_text: "₹24-30 LPA"
   expect: STRETCH
   reasons: [years_stretch]
@@ -528,3 +528,73 @@
     salary_text: "₹21-27 LPA"
   expect: ELIGIBLE
   reasons: [location_unclear]
+
+- name: remote_mentions_optional_hybrid_meetups
+  job:
+    id: "m-01"
+    source: "fixture"
+    company: "Cedar Works"
+    title: "Backend Engineer"
+    url: "https://example.com/jobs/m-01"
+    location: "Remote"
+    remote: true
+    description: "Remote-first backend team. Optional hybrid meetups in Bengaluru for anyone who wants to join."
+    salary_text: "₹24-30 LPA"
+  expect: ELIGIBLE
+  reasons: []
+
+- name: remote_mentions_quarterly_onsite_offsite
+  job:
+    id: "m-02"
+    source: "fixture"
+    company: "Meridian Cloud"
+    title: "Backend Engineer"
+    url: "https://example.com/jobs/m-02"
+    location: "Remote"
+    remote: true
+    description: "We run a quarterly onsite offsite for the whole company. Otherwise fully remote backend work in Python."
+    salary_text: "$110k-$130k"
+  expect: ELIGIBLE
+  reasons: []
+
+- name: remote_focus_only_on_backend_not_us_only
+  job:
+    id: "m-03"
+    source: "fixture"
+    company: "Halcyon Dev"
+    title: "Backend Engineer"
+    url: "https://example.com/jobs/m-03"
+    location: "Remote"
+    remote: true
+    description: "Remote role where you focus only on backend services and APIs."
+    salary_text: "$100k-$125k"
+  expect: ELIGIBLE
+  reasons: []
+
+- name: years_founded_not_experience
+  job:
+    id: "m-04"
+    source: "fixture"
+    company: "Brightside Labs"
+    title: "Backend Engineer"
+    url: "https://example.com/jobs/m-04"
+    location: "Remote"
+    remote: true
+    description: "Founded 12 years ago. Requires 2+ years experience with Python."
+    salary_text: "$100k-$120k"
+  expect: ELIGIBLE
+  reasons: []
+
+- name: years_range_four_to_six_stretch
+  job:
+    id: "m-05"
+    source: "fixture"
+    company: "Lattice Data"
+    title: "Backend Engineer"
+    url: "https://example.com/jobs/m-05"
+    location: "Remote"
+    remote: true
+    description: "Looking for 4-6 years of experience building data pipelines."
+    salary_text: "$120k-$140k"
+  expect: STRETCH
+  reasons: [years_stretch]

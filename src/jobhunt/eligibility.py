@@ -4,11 +4,15 @@ from jobhunt.models import Eligibility, Job, Profile
 from jobhunt.pay import parse_salary, passes_floor
 
 YEARS_RE = re.compile(r"(\d+)\s*\+?\s*(?:-\s*\d+\s*)?years?", re.IGNORECASE)
+EXPERIENCE_RE = re.compile(r"\b(?:experience\w*|exp)\b", re.IGNORECASE)
+OF_RE = re.compile(r"\s*of\b", re.IGNORECASE)
 REMOTE_RE = re.compile(r"\b(remote|work from home|wfh|anywhere)\b", re.IGNORECASE)
 ONSITE_RE = re.compile(r"\b(onsite|on-site|in-office|hybrid)\b", re.IGNORECASE)
 RESTRICTED_RE = re.compile(
-    r"US only|must be (based|located) in (the )?(US|USA|United States|UK|EU|Europe|Canada)"
-    r"|US time ?zones? only|authorized to work in the (US|UK|EU)",
+    r"\bUS only\b"
+    r"|\bmust be (based|located) in (the )?(US|USA|United States|UK|EU|Europe|Canada)\b"
+    r"|\bUS time ?zones? only\b"
+    r"|\bauthorized to work in the (US|UK|EU)\b",
     re.IGNORECASE,
 )
 INDIA_OK_RE = re.compile(
@@ -16,6 +20,8 @@ INDIA_OK_RE = re.compile(
     re.IGNORECASE,
 )
 VISA_RE = re.compile(r"visa sponsorship", re.IGNORECASE)
+SENTENCE_BREAK = re.compile(r"[.!?;\n]")
+CONTEXT_CHARS = 40
 
 INELIGIBLE_CODES = {
     "title_excluded",
@@ -38,6 +44,25 @@ def _india_located(location: str, profile: Profile) -> bool:
     return "india" in location.lower() or _has_ncr_city(location, profile)
 
 
+def _experience_years(description: str) -> list[int]:
+    """Years quoted in an experience context.
+
+    Counts "N+ years of ..." directly, or "N years" when experience/exp appears in the same sentence
+    within CONTEXT_CHARS of the number. A range counts by its lower bound.
+    """
+    found = []
+    for m in YEARS_RE.finditer(description):
+        if OF_RE.match(description, m.end()):
+            found.append(int(m.group(1)))
+            continue
+        before = description[max(0, m.start() - CONTEXT_CHARS) : m.start()]
+        after = description[m.end() : m.end() + CONTEXT_CHARS]
+        local = SENTENCE_BREAK.split(before)[-1] + SENTENCE_BREAK.split(after)[0]
+        if EXPERIENCE_RE.search(local):
+            found.append(int(m.group(1)))
+    return found
+
+
 def check(
     job: Job, profile: Profile, fx: dict[str, float]
 ) -> tuple[Eligibility, list[str]]:
@@ -54,8 +79,8 @@ def check(
     if any(name.lower() in company for name in profile.exclude_companies):
         reasons.add("company_excluded")
 
-    # Years: the maximum number quoted anywhere in the description.
-    years = [int(m.group(1)) for m in YEARS_RE.finditer(job.description)]
+    # Years: the maximum experience-context number in the description.
+    years = _experience_years(job.description)
     if years:
         top = max(years)
         if top >= 5:
@@ -63,20 +88,31 @@ def check(
         elif top >= 3:
             reasons.add("years_stretch")
 
-    # Location and remote mode.
+    # Mode: title, location and job.remote decide first; the description only when they are silent.
+    # When signals conflict, remote wins.
+    head = f"{job.title}\n{job.location}"
+    if job.remote is True or REMOTE_RE.search(head):
+        mode = "remote"
+    elif (
+        (job.remote is False and job.location.strip())
+        or ONSITE_RE.search(head)
+        or ONSITE_RE.search(job.description)
+    ):
+        mode = "onsite"
+    elif REMOTE_RE.search(job.description):
+        mode = "remote"
+    else:
+        mode = None
+
     text = f"{job.title}\n{job.location}\n{job.description}"
-    remote = job.remote is True or bool(REMOTE_RE.search(text))
-    onsite = bool(ONSITE_RE.search(text)) or (
-        job.remote is False and bool(job.location.strip())
-    )
-    if onsite and job.remote is not True:
+    if mode == "onsite":
         if not _has_ncr_city(job.location, profile):
             reasons.add("onsite_outside_ncr")
         if VISA_RE.search(job.description) and not _india_located(
             job.location, profile
         ):
             reasons.add("visa_required")
-    elif remote:
+    elif mode == "remote":
         if RESTRICTED_RE.search(text) and not INDIA_OK_RE.search(text):
             reasons.add("remote_region_restricted")
     else:
