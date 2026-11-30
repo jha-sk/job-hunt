@@ -100,3 +100,19 @@ def test_record_run_stores_utc_iso(tmp_path):
         "ok",
         '{"new": 2}',
     )
+
+
+def test_kv_roundtrip(tmp_path):
+    store = Store(tmp_path / "jobs.db")
+    assert store.get_kv("fx:2026-11-30") is None
+    store.put_kv("fx:2026-11-30", '{"USD": 1.0}')
+    store.put_kv("fx:2026-11-30", '{"USD": 1.0, "INR": 88}')
+    assert store.get_kv("fx:2026-11-30") == '{"USD": 1.0, "INR": 88}'
+
+
+def test_get_job_roundtrip(tmp_path):
+    store = Store(tmp_path / "jobs.db")
+    job = make_job("a")
+    store.upsert_jobs([job])
+    assert store.get_job("a") == job
+    assert store.get_job("missing") is None

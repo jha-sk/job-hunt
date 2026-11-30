@@ -1,7 +1,11 @@
 import re
+from typing import TYPE_CHECKING
 
 from jobhunt.models import Eligibility, Job, Profile
 from jobhunt.pay import parse_salary, passes_floor
+
+if TYPE_CHECKING:
+    from jobhunt.score import JDFacts
 
 YEARS_RE = re.compile(r"(\d+)\s*\+?\s*(?:-\s*\d+\s*)?years?", re.IGNORECASE)
 EXPERIENCE_RE = re.compile(r"\b(?:experience\w*|exp)\b", re.IGNORECASE)
@@ -129,10 +133,40 @@ def check(
     elif status == "unknown":
         reasons.add("pay_unknown")
 
+    return _verdict(reasons), sorted(reasons)
+
+
+def _verdict(reasons: set[str]) -> Eligibility:
     if reasons & INELIGIBLE_CODES:
-        verdict = Eligibility.INELIGIBLE
-    elif "years_stretch" in reasons:
-        verdict = Eligibility.STRETCH
-    else:
-        verdict = Eligibility.ELIGIBLE
-    return verdict, sorted(reasons)
+        return Eligibility.INELIGIBLE
+    if "years_stretch" in reasons:
+        return Eligibility.STRETCH
+    return Eligibility.ELIGIBLE
+
+
+def recheck(
+    job: Job, facts: "JDFacts", profile: Profile, fx: dict[str, float]
+) -> tuple[Eligibility, list[str]]:
+    """Re-evaluate eligibility with LLM-extracted facts layered over the regex verdict."""
+    _, base = check(job, profile, fx)
+    reasons = set(base)
+
+    if facts.remote_scope == "region_restricted":
+        reasons.add("remote_region_restricted")
+    if facts.years_min is not None:
+        if facts.years_min >= 5:
+            reasons.add("years_over")
+            reasons.discard("years_stretch")
+        elif facts.years_min >= 3 and "years_over" not in reasons:
+            reasons.add("years_stretch")
+    if facts.salary_text:
+        status = passes_floor(parse_salary(facts.salary_text), profile, fx)
+        if status == "fail":
+            reasons.add("pay_below_floor")
+        elif status == "pass":
+            reasons.discard("pay_unknown")
+    if facts.onsite_city and _has_ncr_city(facts.onsite_city, profile):
+        reasons.discard("onsite_outside_ncr")
+    if facts.remote_scope in ("worldwide", "india_ok"):
+        reasons -= {"onsite_outside_ncr", "remote_region_restricted"}
+    return _verdict(reasons), sorted(reasons)

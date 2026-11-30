@@ -123,7 +123,7 @@ class Router:
                     return None
                 await self._sleep(_retry_after(e))
                 continue
-            except Exception:
+            except Exception:  # noqa: BLE001 - any provider error means try the next model
                 self._log(mid, tier, False, started, 0)
                 return None
             content = resp.choices[0].message.content or ""

@@ -37,6 +37,11 @@ CREATE TABLE IF NOT EXISTS runs (
     status TEXT NOT NULL,
     summary_json TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS kv (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
 """
 
 
@@ -87,6 +92,21 @@ class Store:
                 if cur.rowcount:
                     new.append(job)
         return new
+
+    def get_job(self, job_id: str) -> Job | None:
+        row = self._conn.execute("SELECT json FROM jobs WHERE id = ?", (job_id,)).fetchone()
+        return Job.model_validate_json(row[0]) if row else None
+
+    def get_kv(self, key: str) -> str | None:
+        row = self._conn.execute("SELECT value FROM kv WHERE key = ?", (key,)).fetchone()
+        return row[0] if row else None
+
+    def put_kv(self, key: str, value: str) -> None:
+        with self._conn:
+            self._conn.execute(
+                "INSERT OR REPLACE INTO kv (key, value, updated_at) VALUES (?, ?, ?)",
+                (key, value, _now()),
+            )
 
     def save_score(
         self,

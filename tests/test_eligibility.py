@@ -21,3 +21,85 @@ def test_fixture_cases(case):
     verdict, reasons = check(job, PROFILE, FX)
     assert verdict == Eligibility(case["expect"])
     assert reasons == sorted(case["reasons"])
+
+
+# --- recheck: apply LLM-extracted facts on top of the regex verdict ---
+from jobhunt.eligibility import recheck
+from jobhunt.score import JDFacts
+
+
+def _facts(**kw) -> JDFacts:
+    base = {
+        "must_haves": [],
+        "nice_to_haves": [],
+        "years_min": None,
+        "remote_scope": "unknown",
+        "onsite_city": None,
+        "salary_text": None,
+        "seniority": "unknown",
+    }
+    base.update(kw)
+    return JDFacts(**base)
+
+
+def _job(**kw) -> Job:
+    base = {
+        "id": "x",
+        "source": "t",
+        "company": "Acme",
+        "title": "Backend Engineer",
+        "url": "https://example.com/x",
+        "location": "Remote",
+        "remote": True,
+        "description": "Build services.",
+    }
+    base.update(kw)
+    return Job(**base)
+
+
+def test_recheck_baseline_matches_check():
+    job = _job()
+    assert recheck(job, _facts(), PROFILE, FX) == check(job, PROFILE, FX)
+
+
+def test_recheck_region_restricted():
+    v, r = recheck(_job(), _facts(remote_scope="region_restricted"), PROFILE, FX)
+    assert v == Eligibility.INELIGIBLE
+    assert "remote_region_restricted" in r
+
+
+def test_recheck_years_over_and_stretch():
+    v, r = recheck(_job(), _facts(years_min=5), PROFILE, FX)
+    assert v == Eligibility.INELIGIBLE and "years_over" in r
+    v, r = recheck(_job(), _facts(years_min=3), PROFILE, FX)
+    assert v == Eligibility.STRETCH and "years_stretch" in r
+    v, r = recheck(_job(), _facts(years_min=2), PROFILE, FX)
+    assert v == Eligibility.ELIGIBLE
+
+
+def test_recheck_salary_below_floor():
+    v, r = recheck(_job(), _facts(salary_text="$5,000 - $8,000 per year"), PROFILE, FX)
+    assert v == Eligibility.INELIGIBLE and "pay_below_floor" in r
+    v, r = recheck(_job(), _facts(salary_text="$50,000 - $80,000 per year"), PROFILE, FX)
+    assert v == Eligibility.ELIGIBLE and "pay_below_floor" not in r
+
+
+def test_recheck_ncr_onsite_city_removes_outside_ncr():
+    job = _job(location="Hybrid", remote=False, title="Backend Engineer")
+    r0 = check(job, PROFILE, FX)[1]
+    assert "onsite_outside_ncr" in r0
+    v, r = recheck(job, _facts(remote_scope="onsite", onsite_city="gurugram"), PROFILE, FX)
+    assert "onsite_outside_ncr" not in r
+    assert v == Eligibility.ELIGIBLE
+
+
+def test_recheck_worldwide_or_india_ok_clears_region_flags():
+    job = _job(description="Remote, US only.", location="Remote")
+    assert "remote_region_restricted" in check(job, PROFILE, FX)[1]
+    for scope in ("worldwide", "india_ok"):
+        v, r = recheck(job, _facts(remote_scope=scope), PROFILE, FX)
+        assert "remote_region_restricted" not in r
+        assert v == Eligibility.ELIGIBLE
+    onsite = _job(location="Hybrid, Berlin", remote=False)
+    assert "onsite_outside_ncr" in check(onsite, PROFILE, FX)[1]
+    assert "onsite_outside_ncr" not in recheck(onsite, _facts(remote_scope="worldwide"), PROFILE, FX)[1]
