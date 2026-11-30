@@ -1,4 +1,6 @@
 import json
+import os
+import time
 from pathlib import Path
 
 import litellm
@@ -6,7 +8,7 @@ import pytest
 import yaml
 from pydantic import BaseModel
 
-from jobhunt.llm.router import Router, TierExhausted
+from jobhunt.llm.router import AllModelsFailed, DeadlineReached, Router, TierExhausted
 from jobhunt.llm.usage import UsageStore
 
 
@@ -115,7 +117,7 @@ async def test_missing_key_skipped_not_exhausted(tmp_path, calls, monkeypatch):
     assert [c[0] for c in calls] == ["a2"]
     assert not usage.is_exhausted("a1", 100)
     monkeypatch.delenv("K_A2")
-    with pytest.raises(TierExhausted):
+    with pytest.raises(AllModelsFailed):
         await r.structured("A", "hi", Out)
 
 
@@ -150,3 +152,72 @@ async def test_prompt_is_redacted_before_send(tmp_path, calls):
     await r.structured("A", "Asha Verma mail a@example.com phone +91 98765 43210", Out)  # leak-scan: allow
     sent = json.dumps(calls[0][1])
     assert "Asha" not in sent and "a@example.com" not in sent and "98765" not in sent  # leak-scan: allow
+
+
+async def test_bad_json_everywhere_raises_all_models_failed(tmp_path, calls):
+    calls.behavior.update(a1="nope", a2="nope")
+    with pytest.raises(AllModelsFailed) as e:
+        await mk(tmp_path).structured("A", "hi", Out)
+    assert e.value.tier == "A"
+
+
+async def test_server_errors_everywhere_raise_all_models_failed(tmp_path, calls):
+    calls.behavior.update(a1=RuntimeError("500"), a2=RuntimeError("401"))
+    with pytest.raises(AllModelsFailed):
+        await mk(tmp_path).structured("A", "hi", Out)
+
+
+async def test_quota_exhaustion_in_call_still_raises_tier_exhausted(tmp_path, calls):
+    calls.behavior.update(a1=daily(), a2="nope")
+    with pytest.raises(TierExhausted):
+        await mk(tmp_path).structured("A", "hi", Out)
+
+
+class _Err429(Exception):
+    status_code = 429
+
+
+async def test_generic_429_with_daily_text_marks_exhausted(tmp_path, calls):
+    calls.behavior.update(a1=_Err429("limit: 50 requests per day"), a2='{"v":2}')
+    usage = UsageStore(tmp_path / "u.db")
+    r = mk(tmp_path, usage=usage)
+    assert (await r.structured("A", "hi", Out)).v == 2
+    assert usage.is_exhausted("a1", 100)
+
+
+async def test_deadline_stops_minute_wait(tmp_path, calls):
+    slept = []
+
+    async def sl(s):
+        slept.append(s)
+
+    calls.behavior.update(
+        a1=[litellm.RateLimitError("slow down", llm_provider="x", model="m")] * 3
+    )
+    r = mk(tmp_path, sleep=sl)
+    with pytest.raises(DeadlineReached):
+        await r.structured("A", "hi", Out, deadline=time.monotonic() + 1)
+    assert slept == []
+
+
+async def test_deadline_in_past_raises_before_any_call(tmp_path, calls):
+    with pytest.raises(DeadlineReached):
+        await mk(tmp_path).structured("A", "hi", Out, deadline=time.monotonic() - 1)
+    assert list(calls) == []
+
+
+async def test_cloudflare_secret_names_are_mapped(tmp_path, monkeypatch):
+    for k in ("CLOUDFLARE_ACCOUNT_ID", "CLOUDFLARE_API_KEY"):
+        monkeypatch.setenv(k, "tmp")
+        monkeypatch.delenv(k)
+    monkeypatch.setenv("CF_ACCOUNT_ID", "acct")
+    monkeypatch.setenv("CF_API_TOKEN", "tok")
+    mk(tmp_path)
+    assert os.environ["CLOUDFLARE_ACCOUNT_ID"] == "acct"
+    assert os.environ["CLOUDFLARE_API_KEY"] == "tok"
+
+
+def test_models_yaml_cloudflare_uses_cf_api_token():
+    cfg = yaml.safe_load((Path(__file__).resolve().parents[1] / "config" / "models.yaml").read_text())
+    cf = [m for m in cfg["B"] if m["id"].startswith("cloudflare/")]
+    assert cf and all(m["key_env"] == "CF_API_TOKEN" for m in cf)

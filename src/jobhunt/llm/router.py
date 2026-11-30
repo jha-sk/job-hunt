@@ -26,6 +26,24 @@ class TierExhausted(Exception):
         self.retry_after = retry_after
 
 
+class AllModelsFailed(Exception):
+    """Every model in the tier failed without any quota exhaustion (bad JSON, 5xx, auth, no keys)."""
+
+    def __init__(self, tier: str):
+        super().__init__(f"all models in tier {tier} failed")
+        self.tier = tier
+
+
+class DeadlineReached(Exception):
+    def __init__(self, tier: str):
+        super().__init__(f"deadline reached in tier {tier}")
+        self.tier = tier
+
+
+# Free-tier secret names in the workflow -> the env names litellm reads.
+_ENV_ALIASES = {"CF_ACCOUNT_ID": "CLOUDFLARE_ACCOUNT_ID", "CF_API_TOKEN": "CLOUDFLARE_API_KEY"}
+
+
 def _retry_after(exc: Exception) -> float:
     headers = getattr(getattr(exc, "response", None), "headers", None) or {}
     try:
@@ -51,12 +69,20 @@ class Router:
         self.log_path = Path(log_path)
         self._sleep = sleep
         self._last: dict[str, float] = {}
+        for src, dst in _ENV_ALIASES.items():
+            if os.environ.get(src) and not os.environ.get(dst):
+                os.environ[dst] = os.environ[src]
 
-    async def _throttle(self, m: dict) -> None:
+    async def _wait(self, seconds: float, tier: str, deadline: float | None) -> None:
+        if deadline is not None and time.monotonic() + seconds > deadline:
+            raise DeadlineReached(tier)
+        await self._sleep(seconds)
+
+    async def _throttle(self, m: dict, tier: str, deadline: float | None) -> None:
         interval = 60.0 / m["rpm"]
         wait = self._last.get(m["id"], 0.0) + interval - time.monotonic()
         if wait > 0:
-            await self._sleep(wait)
+            await self._wait(wait, tier, deadline)
         self._last[m["id"]] = time.monotonic()
 
     def _log(self, model: str, tier: str, ok: bool, started: float, tokens: int) -> None:
@@ -72,7 +98,11 @@ class Router:
             f.write(json.dumps(rec) + "\n")
 
     async def structured(
-        self, tier: Literal["A", "B"], prompt: str, schema: type[BaseModel]
+        self,
+        tier: Literal["A", "B"],
+        prompt: str,
+        schema: type[BaseModel],
+        deadline: float | None = None,
     ) -> BaseModel:
         full = (
             f"{prompt}\n\nRespond with a single JSON object matching this JSON Schema:\n"
@@ -81,6 +111,8 @@ class Router:
         messages = [{"role": "user", "content": redact(full, self.secrets)}]
         any_exhausted = False
         for m in self.cfg[tier]:  # only this tier's chain: never consult the other
+            if deadline is not None and time.monotonic() >= deadline:
+                raise DeadlineReached(tier)
             mid = m["id"]
             if self.admitted is not None and mid not in self.admitted:
                 continue
@@ -90,17 +122,17 @@ class Router:
             if self.usage.is_exhausted(mid, m["rpd"]):
                 any_exhausted = True
                 continue
-            result = await self._try_model(m, tier, messages, key, schema)
+            result = await self._try_model(m, tier, messages, key, schema, deadline)
             if result is not None:
                 return result
             any_exhausted = any_exhausted or self.usage.is_exhausted(mid, m["rpd"])
-        retry = None
-        if any_exhausted:
-            now = datetime.now(UTC)
-            retry = (now + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+        if not any_exhausted:
+            raise AllModelsFailed(tier)
+        now = datetime.now(UTC)
+        retry = (now + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
         raise TierExhausted(tier, retry)
 
-    async def _try_model(self, m, tier, messages, key, schema) -> BaseModel | None:
+    async def _try_model(self, m, tier, messages, key, schema, deadline=None) -> BaseModel | None:
         mid = m["id"]
         kwargs = {"api_key": key, "response_format": {"type": "json_object"}}
         if m.get("api_base"):
@@ -108,7 +140,7 @@ class Router:
         parse_attempts = 0
         minute_waits = 0
         while parse_attempts < 2:
-            await self._throttle(m)
+            await self._throttle(m, tier, deadline)
             started = time.monotonic()
             try:
                 self.usage.record_call(mid)
@@ -121,10 +153,12 @@ class Router:
                 minute_waits += 1
                 if minute_waits > _MAX_MINUTE_WAITS:
                     return None
-                await self._sleep(_retry_after(e))
+                await self._wait(_retry_after(e), tier, deadline)
                 continue
-            except Exception:  # noqa: BLE001 - any provider error means try the next model
+            except Exception as e:  # noqa: BLE001 - any provider error means try the next model
                 self._log(mid, tier, False, started, 0)
+                if getattr(e, "status_code", None) == 429 and _DAILY.search(str(e)):
+                    self.usage.mark_exhausted(mid)
                 return None
             content = resp.choices[0].message.content or ""
             tokens = getattr(getattr(resp, "usage", None), "total_tokens", 0) or 0
