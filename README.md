@@ -95,6 +95,7 @@ Both workflows read secrets through `env:` only.
 | `GMAIL_ADDRESS`, `GMAIL_APP_PASSWORD` | sending the digest |
 | `DIGEST_RECIPIENT_EMAIL` | digest recipient |
 | `DATA_REPO_PAT` | checking out and committing to the private data repo |
+| `JOBHUNT_REDACT` | newline-separated strings (name, phone, email, ...) redacted from LLM prompts and the digest |
 | `LEAK_DENY` | newline-separated strings CI must never publish |
 
 `daily.yml` runs at 01:30 UTC and on manual dispatch (`dry_run` input).

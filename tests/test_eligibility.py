@@ -103,3 +103,13 @@ def test_recheck_worldwide_or_india_ok_clears_region_flags():
     onsite = _job(location="Hybrid, Berlin", remote=False)
     assert "onsite_outside_ncr" in check(onsite, PROFILE, FX)[1]
     assert "onsite_outside_ncr" not in recheck(onsite, _facts(remote_scope="worldwide"), PROFILE, FX)[1]
+
+
+def test_rescuable_only_for_location_reasons():
+    from jobhunt.eligibility import rescuable
+
+    assert rescuable(["onsite_outside_ncr", "pay_unknown"])
+    assert rescuable(["remote_region_restricted"])
+    assert not rescuable(["onsite_outside_ncr", "years_over"])
+    assert not rescuable(["pay_unknown"])
+    assert not rescuable([])

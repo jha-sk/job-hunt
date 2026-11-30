@@ -27,7 +27,10 @@ def status_line(summary) -> str:
     ]
     if summary.budget_hit:
         parts.append("time budget reached; remainder deferred")
-    if c["deferred"]:
+    reasons = getattr(summary, "deferred_reasons", None) or {}
+    if reasons:
+        parts.append("deferred: " + ", ".join(f"{n} ({why})" for why, n in reasons.items()))
+    elif c["deferred"]:
         parts.append(f"{c['deferred']} deferred, waiting for quota")
     if summary.no_models:
         parts.append("no admitted models — run `jobhunt eval --tier B`")

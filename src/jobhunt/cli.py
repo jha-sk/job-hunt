@@ -4,6 +4,7 @@ import os
 import sys
 from pathlib import Path
 
+from jobhunt import paths
 from jobhunt.config import save_run_constraints
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -37,7 +38,7 @@ def _run(args) -> int:
     from jobhunt.config import load_profile
     from jobhunt.pipeline import RunConfig, run
 
-    data_dir = Path(os.environ.get("JOBHUNT_DATA_DIR", "data-private"))
+    data_dir = paths.data_dir()
     profile = data_dir / "profile.yaml"
     if not profile.exists():
         profile = REPO_ROOT / "config" / "profile.example.yaml"

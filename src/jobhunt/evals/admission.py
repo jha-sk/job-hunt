@@ -16,12 +16,12 @@ from pydantic import BaseModel
 
 from jobhunt.llm.router import Router, TierExhausted
 from jobhunt.models import Job
+from jobhunt.paths import admitted_path
 from jobhunt.score import JDFacts, extract, normalize_skill
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 GOLD_DIR = REPO_ROOT / "evals" / "gold"
 MODELS_CFG = REPO_ROOT / "config" / "models.yaml"
-ADMITTED_PATH = REPO_ROOT / "data-private" / "state" / "admitted.json"
 MIN_ACCURACY = 0.90
 MIN_RECALL = 0.80
 
@@ -112,9 +112,10 @@ async def run_admission(
     tier: str,
     *,
     gold_dir: Path = GOLD_DIR,
-    out_path: Path = ADMITTED_PATH,
+    out_path: Path | None = None,
     router_factory: Callable[[Path, set[str]], object] = _default_factory,
 ) -> dict[str, AdmissionResult]:
+    out_path = out_path or admitted_path()
     cfg = yaml.safe_load(Path(router_cfg).read_text())
     gold = load_gold(gold_dir)
     results: dict[str, AdmissionResult] = {}
@@ -153,11 +154,12 @@ async def run_admission(
 def _print_table(results: dict[str, AdmissionResult]) -> None:
     print(f"{'model':60} {'valid':>6} {'acc':>6}  verdict")
     for mid, r in results.items():
-        verdict = (
-            f"SKIPPED ({r.note})"
-            if r.skipped
-            else ("ADMITTED" if r.admitted else "REJECTED")
-        )
+        if r.skipped:
+            verdict = f"SKIPPED ({r.note})"
+        elif r.inconclusive:
+            verdict = "INCONCLUSIVE"
+        else:
+            verdict = "ADMITTED" if r.admitted else "REJECTED"
         print(f"{mid:60} {r.json_valid_rate:6.2f} {r.field_accuracy:6.2f}  {verdict}")
 
 
@@ -165,7 +167,7 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--tier", required=True, choices=["A", "B"])
     ap.add_argument("--config", type=Path, default=MODELS_CFG)
-    ap.add_argument("--out", type=Path, default=ADMITTED_PATH)
+    ap.add_argument("--out", type=Path, default=None)
     args = ap.parse_args(argv)
     _print_table(asyncio.run(run_admission(args.config, args.tier, out_path=args.out)))
     return 0

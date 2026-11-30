@@ -38,6 +38,15 @@ INELIGIBLE_CODES = {
 }
 
 
+RESCUE_CODES = {"onsite_outside_ncr", "remote_region_restricted"}
+
+
+def rescuable(reasons: list[str]) -> bool:
+    """Ineligible only for location reasons that LLM-extracted facts could overturn."""
+    blocking = set(reasons) & INELIGIBLE_CODES
+    return bool(blocking) and blocking <= RESCUE_CODES
+
+
 def _has_ncr_city(location: str, profile: Profile) -> bool:
     loc = location.lower()
     return any(city.lower() in loc for city in profile.onsite_cities)

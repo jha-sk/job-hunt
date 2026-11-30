@@ -31,8 +31,10 @@ def test_deferred_roundtrip(tmp_path):
 
     store.defer("a", tier="stretch", reason="rate limited")
 
-    assert store.pop_deferred(10) == ["a"]
-    assert store.pop_deferred(10) == []
+    assert store.peek_deferred(10) == ["a"]
+    assert store.peek_deferred(10) == ["a"]  # read-only
+    store.remove_deferred(["a"])
+    assert store.peek_deferred(10) == []
 
 
 def test_upsert_same_id_new_key_is_not_error(tmp_path):
@@ -54,13 +56,15 @@ def test_custom_dedupe_key_collapses_different_ids(tmp_path):
     assert store.upsert_jobs([make_job("b")]) == []
 
 
-def test_pop_deferred_respects_limit_and_order(tmp_path):
+def test_peek_deferred_respects_limit_and_order(tmp_path):
     store = Store(tmp_path / "jobs.db")
     for job_id in ["a", "b", "c"]:
         store.defer(job_id, tier="stretch", reason="r")
 
-    assert store.pop_deferred(2) == ["a", "b"]
-    assert store.pop_deferred(10) == ["c"]
+    assert store.peek_deferred(2) == ["a", "b"]
+    store.remove_deferred(["a", "b"])
+    assert store.peek_deferred(10) == ["c"]
+    store.remove_deferred([])  # no-op
 
 
 def test_save_score_stores_row(tmp_path):

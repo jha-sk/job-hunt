@@ -10,7 +10,7 @@ from jobhunt.evals.admission import (
     run_admission,
     score_facts,
 )
-from jobhunt.llm.router import TierExhausted
+from jobhunt.llm.router import AllModelsFailed, TierExhausted
 from jobhunt.score import JDFacts, normalize_skill
 
 GOLD_DIR = Path(__file__).resolve().parent.parent / "evals" / "gold"
@@ -195,3 +195,26 @@ async def test_run_admission_keeps_prior_status_for_skipped_and_inconclusive(
     assert data["B"] == ["nokey", "quota", "fresh"]
     assert data["A"] == ["x"]
     assert data["results"]["quota"] == {"admitted": True}  # prior record kept
+
+
+async def test_all_models_failed_counts_as_invalid_json_not_inconclusive():
+    r = await evaluate(RaisingRouter(AllModelsFailed("B")), _gold())
+    assert not r.inconclusive and not r.admitted and r.json_valid_rate == 0.0
+
+
+def test_print_table_says_inconclusive(capsys):
+    from jobhunt.evals.admission import AdmissionResult, _print_table
+
+    _print_table({"m": AdmissionResult(inconclusive=True)})
+    out = capsys.readouterr().out
+    assert "INCONCLUSIVE" in out and "REJECTED" not in out
+
+
+def test_admitted_path_honours_data_dir_env(monkeypatch, tmp_path):
+    from jobhunt import paths
+
+    monkeypatch.setenv("JOBHUNT_DATA_DIR", str(tmp_path))
+    assert paths.data_dir() == tmp_path
+    assert paths.admitted_path() == tmp_path / "state" / "admitted.json"
+    monkeypatch.delenv("JOBHUNT_DATA_DIR")
+    assert paths.data_dir() == Path("data-private")

@@ -146,17 +146,16 @@ class Store:
                 (job_id, tier, reason, _now()),
             )
 
-    def pop_deferred(self, limit: int) -> list[str]:
-        """Remove and return up to `limit` deferred job ids, oldest first."""
+    def peek_deferred(self, limit: int) -> list[str]:
+        """Up to `limit` deferred job ids, oldest first. Read-only; see remove_deferred."""
+        rows = self._conn.execute(
+            "SELECT job_id FROM deferred ORDER BY created_at, job_id LIMIT ?", (limit,)
+        ).fetchall()
+        return [r[0] for r in rows]
+
+    def remove_deferred(self, job_ids: list[str]) -> None:
         with self._conn:
-            rows = self._conn.execute(
-                "DELETE FROM deferred WHERE job_id IN ("
-                " SELECT job_id FROM deferred ORDER BY created_at, job_id LIMIT ?)"
-                " RETURNING job_id, created_at",
-                (limit,),
-            ).fetchall()
-        # RETURNING order is unspecified, so sort to keep oldest-first.
-        return [job_id for job_id, _ in sorted(rows, key=lambda r: (r[1], r[0]))]
+            self._conn.executemany("DELETE FROM deferred WHERE job_id = ?", [(i,) for i in job_ids])
 
     def record_run(
         self,

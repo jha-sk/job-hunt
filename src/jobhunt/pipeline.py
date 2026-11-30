@@ -14,11 +14,12 @@ import yaml
 
 from jobhunt.config import load_profile
 from jobhunt.db import Store
-from jobhunt.eligibility import check, recheck
-from jobhunt.llm.router import Router, TierExhausted
+from jobhunt.eligibility import check, recheck, rescuable
+from jobhunt.llm.router import AllModelsFailed, DeadlineReached, Router, TierExhausted
 from jobhunt.llm.usage import UsageStore
 from jobhunt.models import Eligibility, Job
 from jobhunt.notify.email import render_digest, send_digest
+from jobhunt.paths import admitted_path, data_dir
 from jobhunt.pay import fetch_fx_live, load_fx_fallback
 from jobhunt.score import FitResult, JDFacts, extract, fit
 from jobhunt.sources import all_sources, harvest
@@ -36,11 +37,11 @@ class RunConfig:
     dry_run: bool
     max_extract: int = 150
     top_n: int = 25
-    data_dir: Path = Path("data-private")
+    data_dir: Path = field(default_factory=data_dir)
     logs_dir: Path = Path("logs")
     router: object | None = None  # injected for tests; skips admitted.json handling
     fx: dict[str, float] | None = None
-    time_budget_s: float = 1500
+    time_budget_s: float = 1200
     clock: Callable[[], float] = time.monotonic
 
 
@@ -71,6 +72,7 @@ class RunSummary:
     ranked_stretch: int = 0
     ranked_all: list[RankedJob] = field(default_factory=list)
     budget_hit: bool = False
+    deferred_reasons: dict[str, int] = field(default_factory=dict)
 
 
 def freshness(job: Job, now: datetime) -> float:
@@ -103,8 +105,17 @@ def _worth_redacting(value: str) -> bool:
     return bool(_PII_RE.search(v)) or (len(v) >= 6 and v.lower() not in _COMMON)
 
 
-def redaction_secrets(data_dir: Path) -> list[str]:
+def explicit_redactions(data_dir: Path) -> list[str]:
+    """Strings the user listed on purpose: $JOBHUNT_REDACT lines plus <data_dir>/redact.txt."""
     out = [ln.strip() for ln in os.environ.get("JOBHUNT_REDACT", "").splitlines() if ln.strip()]
+    path = data_dir / "redact.txt"
+    if path.exists():
+        out += [ln.strip() for ln in path.read_text(encoding="utf-8").splitlines() if ln.strip()]
+    return out
+
+
+def redaction_secrets(data_dir: Path) -> list[str]:
+    out = explicit_redactions(data_dir)
     answers = data_dir / "answers.yaml"
     if answers.exists():
         out += [
@@ -119,7 +130,7 @@ def redaction_secrets(data_dir: Path) -> list[str]:
 
 
 def _admitted(data_dir: Path) -> set[str]:
-    path = data_dir / "state" / "admitted.json"
+    path = admitted_path(data_dir)
     try:
         return set(json.loads(path.read_text()).get("B", []))
     except (OSError, ValueError, AttributeError):
@@ -168,6 +179,7 @@ def _newest_first(jobs: list[Job]) -> list[Job]:
 
 
 async def run(cfg: RunConfig) -> RunSummary:
+    t0 = cfg.clock()  # the time budget covers the whole run, harvest included
     started = datetime.now(UTC)
     cfg.db_path.parent.mkdir(parents=True, exist_ok=True)
     store = Store(cfg.db_path)
@@ -175,6 +187,8 @@ async def run(cfg: RunConfig) -> RunSummary:
     secrets = redaction_secrets(cfg.data_dir)
     failed: list[str] = []
     warnings: list[str] = []
+    if not explicit_redactions(cfg.data_dir):
+        warnings.append("redaction list empty — set JOBHUNT_REDACT")
     counts = dict.fromkeys(
         ("fetched", "new", "eligible", "stretch", "ineligible", "extracted", "deferred"), 0
     )
@@ -220,11 +234,9 @@ async def run(cfg: RunConfig) -> RunSummary:
         warnings += [f"source failed: {n}: {report.per_source[n].error}" for n in bad]
 
     # 1. re-queue deferred jobs (only once harvest looks healthy)
-    requeued = (
-        []
-        if harvest_failed
-        else [j for jid in store.pop_deferred(cfg.max_extract) if (j := store.get_job(jid))]
-    )
+    requeued_ids = [] if harvest_failed else store.peek_deferred(cfg.max_extract)
+    requeued = [j for jid in requeued_ids if (j := store.get_job(jid))]
+    store.remove_deferred([jid for jid in requeued_ids if store.get_job(jid) is None])  # orphans
 
     # 3. upsert (new only)
     new = store.upsert_jobs(report.jobs)
@@ -232,47 +244,64 @@ async def run(cfg: RunConfig) -> RunSummary:
 
     # 4. eligibility
     queue: list[Job] = []
+    rescue: list[Job] = []  # ineligible on location only; extraction facts may overturn that
     for job in new:
         verdict, reasons = check(job, profile, fx)
         counts[verdict.value.lower()] += 1
         store.save_score(job.id, verdict, reasons, None, {})
         if verdict != Eligibility.INELIGIBLE:
             queue.append(job)
+        elif rescuable(reasons):
+            rescue.append(job)
     for job in requeued:
-        if check(job, profile, fx)[0] != Eligibility.INELIGIBLE:
+        verdict, reasons = check(job, profile, fx)
+        if verdict != Eligibility.INELIGIBLE:
             queue.append(job)
-    queue = _newest_first(queue)
+        elif rescuable(reasons):
+            rescue.append(job)
+        else:
+            store.remove_deferred([job.id])
+    queue = _newest_first(queue) + _newest_first(rescue)
+    requeued_set = set(requeued_ids)
+
+    def defer_all(jobs: list[Job], reason: str) -> None:
+        for j in jobs:
+            store.defer(j.id, "B", reason)
+        counts["deferred"] += len(jobs)
+        deferred_reasons[reason] = deferred_reasons.get(reason, 0) + len(jobs)
 
     # 5. extract
     extracted: list[tuple[Job, JDFacts]] = []
-    t0 = cfg.clock()
+    deferred_reasons: dict[str, int] = {}
     budget_hit = False
     for i, job in enumerate(queue):
         rest = queue[i:]
-        if router is not None and cfg.clock() - t0 >= cfg.time_budget_s:
+        elapsed = cfg.clock() - t0
+        if router is not None and elapsed >= cfg.time_budget_s:
             budget_hit = True
-            for j in rest:
-                store.defer(j.id, "B", "time budget")
-            counts["deferred"] += len(rest)
+            defer_all(rest, "time budget")
             break
         if router is None or i >= cfg.max_extract:
-            reason = NO_MODELS_MSG if router is None else "over max_extract"
-            for j in rest:
-                store.defer(j.id, "B", reason)
-            counts["deferred"] += len(rest)
+            defer_all(rest, NO_MODELS_MSG if router is None else "over max_extract")
             break
+        deadline = time.monotonic() + (cfg.time_budget_s - elapsed)
         try:
-            extracted.append((job, await extract(job, router)))
+            extracted.append((job, await extract(job, router, deadline=deadline)))
+            if job.id in requeued_set:
+                store.remove_deferred([job.id])
         except TierExhausted:
-            for j in rest:
-                store.defer(j.id, "B", "tier exhausted")
-            counts["deferred"] += len(rest)
+            defer_all(rest, "waiting for quota")
             break
+        except DeadlineReached:
+            budget_hit = True
+            defer_all(rest, "time budget")
+            break
+        except AllModelsFailed:
+            defer_all([job], "all models failed")
         except Exception:  # noqa: BLE001 - one bad extraction must not stop the run
             if "extract" not in failed:
                 failed.append("extract")
-            store.defer(job.id, "B", "extraction error")
-            counts["deferred"] += 1
+            defer_all([job], "extraction error")
     counts["extracted"] = len(extracted)
 
     # 6-8. recheck, fit, rank
@@ -304,6 +333,7 @@ async def run(cfg: RunConfig) -> RunSummary:
         ranked_stretch=sum(r.eligibility == Eligibility.STRETCH for r in ranked),
         ranked_all=ranked,
         budget_hit=budget_hit,
+        deferred_reasons=deferred_reasons,
     )
 
     # 9. digest (always saved to logs/; emailed unless dry run)

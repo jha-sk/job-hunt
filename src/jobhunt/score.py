@@ -75,7 +75,7 @@ Job description:
 """
 
 
-async def extract(job: Job, router: Router) -> JDFacts:
+async def extract(job: Job, router: Router, deadline: float | None = None) -> JDFacts:
     prompt = _PROMPT.format(
         title=job.title,
         company=job.company,
@@ -83,7 +83,8 @@ async def extract(job: Job, router: Router) -> JDFacts:
         salary=job.salary_text or "null",
         description=job.description[:MAX_DESC_CHARS],
     )
-    out = await router.structured("B", prompt, JDFacts)
+    extra = {} if deadline is None else {"deadline": deadline}
+    out = await router.structured("B", prompt, JDFacts, **extra)
     assert isinstance(out, JDFacts)
     return out
 
