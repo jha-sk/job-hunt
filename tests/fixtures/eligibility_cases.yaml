@@ -1,0 +1,653 @@
+# Labelled eligibility cases. Verdict and reasons are checked against config/profile.example.yaml.
+# Reasons are the complete expected set (flags included), sorted on comparison.
+
+- name: plain_remote_india_inr_salary
+  job:
+    id: "e-01"
+    source: "fixture"
+    company: "Lattice Stack"
+    title: "Backend Engineer"
+    url: "https://example.com/jobs/e-01"
+    location: "Remote - India"
+    remote: true
+    description: "Remote-first team building payments APIs in Python. Build and maintain REST services. Comfortable with 1-2 years of professional experience."
+    salary_text: "₹22-28 LPA"
+  expect: ELIGIBLE
+  reasons: []
+
+- name: plain_hybrid_gurugram
+  job:
+    id: "e-02"
+    source: "fixture"
+    company: "Ledgerline"
+    title: "Software Engineer, Ledger"
+    url: "https://example.com/jobs/e-02"
+    location: "Gurugram, Haryana"
+    remote: false
+    description: "Hybrid role, three days a week in our Gurugram office. Go and Python services for the ledger team."
+    salary_text: "₹18-24 LPA"
+  expect: ELIGIBLE
+  reasons: []
+
+- name: plain_remote_worldwide_usd
+  job:
+    id: "e-03"
+    source: "fixture"
+    company: "Quillstone"
+    title: "Backend Engineer"
+    url: "https://example.com/jobs/e-03"
+    location: "Worldwide"
+    remote: true
+    description: "Fully remote, hire anywhere in the world. Backend services in TypeScript and PostgreSQL."
+    salary_text: "$90k - $120k"
+  expect: ELIGIBLE
+  reasons: []
+
+- name: plain_remote_eor_gbp
+  job:
+    id: "e-04"
+    source: "fixture"
+    company: "Harbor Works"
+    title: "Full Stack Engineer"
+    url: "https://example.com/jobs/e-04"
+    location: "Remote"
+    remote: true
+    description: "We hire through our EOR partner in India or any other country. Product engineer role across web and API."
+    salary_text: "£55,000 - £70,000"
+  expect: ELIGIBLE
+  reasons: []
+
+- name: plain_remote_us_restriction_rescued_by_deel
+  job:
+    id: "e-05"
+    source: "fixture"
+    company: "Tidewater Analytics"
+    title: "Software Engineer (Backend)"
+    url: "https://example.com/jobs/e-05"
+    location: "Remote"
+    remote: true
+    description: "Applicants must be authorized to work in the US for payroll roles. Contractors in India are paid through Deel."
+    salary_text: "₹20-26 LPA"
+  expect: ELIGIBLE
+  reasons: []
+
+- name: remote_region_us_only
+  job:
+    id: "r-01"
+    source: "fixture"
+    company: "Summit Relay"
+    title: "Backend Engineer"
+    url: "https://example.com/jobs/r-01"
+    location: "Remote (US only)"
+    remote: true
+    description: "We are hiring Python engineers for our billing platform. W2 or 1099 engagements."
+    salary_text: "$140k - $170k"
+  expect: INELIGIBLE
+  reasons: [remote_region_restricted]
+
+- name: remote_region_must_be_based_uk
+  job:
+    id: "r-02"
+    source: "fixture"
+    company: "Brightwell Health"
+    title: "Backend Engineer"
+    url: "https://example.com/jobs/r-02"
+    location: "Remote"
+    remote: true
+    description: "You must be based in the UK to join our on-call rotation for the scheduling service."
+    salary_text: "£60,000 - £75,000"
+  expect: INELIGIBLE
+  reasons: [remote_region_restricted]
+
+- name: remote_region_us_time_zones_only
+  job:
+    id: "r-03"
+    source: "fixture"
+    company: "Caravel Data"
+    title: "Backend Engineer"
+    url: "https://example.com/jobs/r-03"
+    location: "Remote"
+    remote: true
+    description: "Overlap with US time zones only; daily standups at 9am Pacific."
+    salary_text: "$130k - $160k"
+  expect: INELIGIBLE
+  reasons: [remote_region_restricted]
+
+- name: visa_onsite_san_francisco
+  job:
+    id: "v-01"
+    source: "fixture"
+    company: "Pinecrest Systems"
+    title: "Backend Engineer"
+    url: "https://example.com/jobs/v-01"
+    location: "San Francisco, CA"
+    remote: false
+    description: "On-site in our San Francisco office, five days a week. We offer visa sponsorship for qualified candidates."
+    salary_text: "$165k - $195k"
+  expect: INELIGIBLE
+  reasons: [onsite_outside_ncr, visa_required]
+
+- name: visa_onsite_london_hybrid
+  job:
+    id: "v-02"
+    source: "fixture"
+    company: "Northgate Bank"
+    title: "Software Engineer"
+    url: "https://example.com/jobs/v-02"
+    location: "London, UK"
+    remote: false
+    description: "Hybrid, three days in our London office. Visa sponsorship available via the Skilled Worker route."
+    salary_text: "£70,000 - £85,000"
+  expect: INELIGIBLE
+  reasons: [onsite_outside_ncr, visa_required]
+
+- name: visa_onsite_berlin
+  job:
+    id: "v-03"
+    source: "fixture"
+    company: "Fernwald GmbH"
+    title: "Backend Engineer"
+    url: "https://example.com/jobs/v-03"
+    location: "Berlin, Germany"
+    remote: false
+    description: "On-site role in Berlin. Visa sponsorship for EU relocation."
+    salary_text: "€75,000 - €90,000"
+  expect: INELIGIBLE
+  reasons: [onsite_outside_ncr, visa_required]
+
+- name: onsite_outside_ncr_bengaluru
+  job:
+    id: "o-01"
+    source: "fixture"
+    company: "Kestrel Payments"
+    title: "Backend Engineer"
+    url: "https://example.com/jobs/o-01"
+    location: "Bengaluru, Karnataka"
+    remote: false
+    description: "On-site at our Koramangala office, five days a week. Build payments APIs in Go."
+    salary_text: "₹25-32 LPA"
+  expect: INELIGIBLE
+  reasons: [onsite_outside_ncr]
+
+- name: onsite_outside_ncr_pune_hybrid
+  job:
+    id: "o-02"
+    source: "fixture"
+    company: "Marlin Commerce"
+    title: "Software Engineer"
+    url: "https://example.com/jobs/o-02"
+    location: "Pune"
+    remote: false
+    description: "Hybrid schedule, two days in office in Pune. Java and Python services."
+    salary_text: "₹20-28 LPA"
+  expect: INELIGIBLE
+  reasons: [onsite_outside_ncr]
+
+- name: onsite_outside_ncr_new_york_in_office
+  job:
+    id: "o-03"
+    source: "fixture"
+    company: "Ironbark Media"
+    title: "Backend Engineer"
+    url: "https://example.com/jobs/o-03"
+    location: "New York, NY"
+    remote: null
+    description: "This is an in-office role in Manhattan, working on ad delivery services."
+    salary_text: "$150k-$180k"
+  expect: INELIGIBLE
+  reasons: [onsite_outside_ncr]
+
+- name: title_excluded_senior
+  job:
+    id: "t-01"
+    source: "fixture"
+    company: "Orbit Labs"
+    title: "Senior Backend Engineer"
+    url: "https://example.com/jobs/t-01"
+    location: "Remote"
+    remote: true
+    description: "Remote team building Python services."
+    salary_text: "$150k-$180k"
+  expect: INELIGIBLE
+  reasons: [title_excluded]
+
+- name: title_excluded_manager
+  job:
+    id: "t-02"
+    source: "fixture"
+    company: "Vantage Cloud"
+    title: "Engineering Manager, Platform"
+    url: "https://example.com/jobs/t-02"
+    location: "Remote"
+    remote: true
+    description: "Remote platform group leading four engineers in Go."
+    salary_text: "$190k-$230k"
+  expect: INELIGIBLE
+  reasons: [title_excluded]
+
+- name: title_excluded_qa
+  job:
+    id: "t-03"
+    source: "fixture"
+    company: "Pelican Retail"
+    title: "QA Automation Engineer"
+    url: "https://example.com/jobs/t-03"
+    location: "Remote"
+    remote: true
+    description: "Remote role writing end-to-end suites in Python."
+    salary_text: "$80k-$100k"
+  expect: INELIGIBLE
+  reasons: [title_excluded]
+
+- name: title_not_target_data_analyst
+  job:
+    id: "n-01"
+    source: "fixture"
+    company: "Beacon Growth"
+    title: "Data Analyst, Growth"
+    url: "https://example.com/jobs/n-01"
+    location: "Remote"
+    remote: true
+    description: "Remote analytics role building dashboards in SQL."
+    salary_text: "$95k-$110k"
+  expect: INELIGIBLE
+  reasons: [title_not_target]
+
+- name: title_not_target_devops
+  job:
+    id: "n-02"
+    source: "fixture"
+    company: "Cobalt Freight"
+    title: "DevOps Engineer"
+    url: "https://example.com/jobs/n-02"
+    location: "Remote"
+    remote: true
+    description: "Remote infrastructure role running Kubernetes clusters."
+    salary_text: "$120k-$140k"
+  expect: INELIGIBLE
+  reasons: [title_not_target]
+
+- name: title_not_target_product_designer
+  job:
+    id: "n-03"
+    source: "fixture"
+    company: "Saffron Studio"
+    title: "Product Designer"
+    url: "https://example.com/jobs/n-03"
+    location: "Remote - India"
+    remote: true
+    description: "Remote design role for consumer mobile products."
+    salary_text: "₹22-30 LPA"
+  expect: INELIGIBLE
+  reasons: [title_not_target]
+
+- name: years_stretch_three_plus
+  job:
+    id: "y-01"
+    source: "fixture"
+    company: "Driftwood AI"
+    title: "Backend Engineer"
+    url: "https://example.com/jobs/y-01"
+    location: "Remote"
+    remote: true
+    description: "We want someone with 3+ years of production experience in Python."
+    salary_text: "$100k-$130k"
+  expect: STRETCH
+  reasons: [years_stretch]
+
+- name: years_stretch_range_three_to_four
+  job:
+    id: "y-02"
+    source: "fixture"
+    company: "Sparrow Health"
+    title: "Software Engineer"
+    url: "https://example.com/jobs/y-02"
+    location: "Remote - India"
+    remote: true
+    description: "Requires 3-4 years of experience building web services. Remote-first team."
+    salary_text: "₹24-30 LPA"
+  expect: STRETCH
+  reasons: [years_stretch]
+
+- name: years_stretch_four_years
+  job:
+    id: "y-03"
+    source: "fixture"
+    company: "Maple Ledger"
+    title: "Backend Engineer"
+    url: "https://example.com/jobs/y-03"
+    location: "Remote"
+    remote: true
+    description: "Looking for 4 years of experience with Go and gRPC."
+    salary_text: "$110k-$135k"
+  expect: STRETCH
+  reasons: [years_stretch]
+
+- name: years_over_five_plus
+  job:
+    id: "y-04"
+    source: "fixture"
+    company: "Granite Tools"
+    title: "Backend Engineer"
+    url: "https://example.com/jobs/y-04"
+    location: "Remote"
+    remote: true
+    description: "Minimum 5+ years of backend experience in production systems."
+    salary_text: "$120k-$150k"
+  expect: INELIGIBLE
+  reasons: [years_over]
+
+- name: years_over_seven_years
+  job:
+    id: "y-05"
+    source: "fixture"
+    company: "Redfern Logistics"
+    title: "Software Engineer"
+    url: "https://example.com/jobs/y-05"
+    location: "Remote - India"
+    remote: true
+    description: "Remote role. Candidates typically bring 7 years of experience in distributed systems."
+    salary_text: "₹30-40 LPA"
+  expect: INELIGIBLE
+  reasons: [years_over]
+
+- name: years_over_uses_max_across_description
+  job:
+    id: "y-06"
+    source: "fixture"
+    company: "Quarry Bio"
+    title: "Backend Engineer"
+    url: "https://example.com/jobs/y-06"
+    location: "Remote"
+    remote: true
+    description: "Looking for 3 years of Go and 6 years of total backend experience. Remote team."
+    salary_text: "$115k-$140k"
+  expect: INELIGIBLE
+  reasons: [years_over]
+
+- name: company_excluded_accenture
+  job:
+    id: "c-01"
+    source: "fixture"
+    company: "Accenture"
+    title: "Backend Engineer"
+    url: "https://example.com/jobs/c-01"
+    location: "Remote - India"
+    remote: true
+    description: "Remote delivery role on a client platform."
+    salary_text: "₹18-22 LPA"
+  expect: INELIGIBLE
+  reasons: [company_excluded]
+
+- name: company_excluded_case_insensitive_substring
+  job:
+    id: "c-02"
+    source: "fixture"
+    company: "ACCENTURE Song Digital"
+    title: "Software Engineer"
+    url: "https://example.com/jobs/c-02"
+    location: "Remote"
+    remote: true
+    description: "Remote product engineering on a consumer app."
+    salary_text: "$90k-$110k"
+  expect: INELIGIBLE
+  reasons: [company_excluded]
+
+- name: company_excluded_labs
+  job:
+    id: "c-03"
+    source: "fixture"
+    company: "Accenture Labs"
+    title: "Backend Engineer"
+    url: "https://example.com/jobs/c-03"
+    location: "Remote"
+    remote: true
+    description: "Remote research-adjacent platform work in Python."
+    salary_text: "$100k-$125k"
+  expect: INELIGIBLE
+  reasons: [company_excluded]
+
+- name: pay_below_floor_inr_lpa
+  job:
+    id: "p-01"
+    source: "fixture"
+    company: "Tinderbox Foods"
+    title: "Backend Engineer"
+    url: "https://example.com/jobs/p-01"
+    location: "Remote - India"
+    remote: true
+    description: "Remote backend role for early career engineers."
+    salary_text: "₹8-12 LPA"
+  expect: INELIGIBLE
+  reasons: [pay_below_floor]
+
+- name: pay_below_floor_usd
+  job:
+    id: "p-02"
+    source: "fixture"
+    company: "Bramble Analytics"
+    title: "Backend Engineer"
+    url: "https://example.com/jobs/p-02"
+    location: "Remote"
+    remote: true
+    description: "Remote support of internal Python tooling."
+    salary_text: "$9k - $12k"
+  expect: INELIGIBLE
+  reasons: [pay_below_floor]
+
+- name: pay_below_floor_from_description
+  job:
+    id: "p-03"
+    source: "fixture"
+    company: "Heron Sports"
+    title: "Software Engineer"
+    url: "https://example.com/jobs/p-03"
+    location: "Remote - India"
+    remote: true
+    description: "Remote role on the storefront team. Compensation: ₹10-14 LPA."
+  expect: INELIGIBLE
+  reasons: [pay_below_floor]
+
+- name: pay_unknown_no_salary_anywhere
+  job:
+    id: "u-01"
+    source: "fixture"
+    company: "Lumen Robotics"
+    title: "Backend Engineer"
+    url: "https://example.com/jobs/u-01"
+    location: "Remote"
+    remote: true
+    description: "Remote backend team building event pipelines in Python. No salary information provided."
+  expect: ELIGIBLE
+  reasons: [pay_unknown]
+
+- name: pay_unknown_unparseable_text
+  job:
+    id: "u-02"
+    source: "fixture"
+    company: "Juniper Mobility"
+    title: "Software Engineer"
+    url: "https://example.com/jobs/u-02"
+    location: "Remote - India"
+    remote: true
+    description: "Remote role in the payments team, Go and PostgreSQL."
+    salary_text: "Competitive, based on experience"
+  expect: ELIGIBLE
+  reasons: [pay_unknown]
+
+- name: pay_unknown_currency_missing
+  job:
+    id: "u-03"
+    source: "fixture"
+    company: "Wrenfield Co"
+    title: "Backend Engineer"
+    url: "https://example.com/jobs/u-03"
+    location: "Remote"
+    remote: true
+    description: "Remote backend engineer for the orders service."
+    salary_text: "100k-120k"
+  expect: ELIGIBLE
+  reasons: [pay_unknown]
+
+- name: location_unclear_bengaluru_no_mode
+  job:
+    id: "l-01"
+    source: "fixture"
+    company: "Sable Networks"
+    title: "Backend Engineer"
+    url: "https://example.com/jobs/l-01"
+    location: "Bengaluru, Karnataka"
+    description: "Backend services in Go and PostgreSQL. Join the core platform team."
+    salary_text: "₹20-26 LPA"
+  expect: ELIGIBLE
+  reasons: [location_unclear]
+
+- name: location_unclear_empty_location
+  job:
+    id: "l-02"
+    source: "fixture"
+    company: "Ashgrove Data"
+    title: "Backend Engineer"
+    url: "https://example.com/jobs/l-02"
+    location: ""
+    remote: false
+    description: "Build internal tooling in Python for the data platform team."
+    salary_text: "$110k-$130k"
+  expect: ELIGIBLE
+  reasons: [location_unclear]
+
+- name: location_unclear_country_only
+  job:
+    id: "l-03"
+    source: "fixture"
+    company: "Opal Tech"
+    title: "Backend Engineer"
+    url: "https://example.com/jobs/l-03"
+    location: "India"
+    description: "Backend services in Go. Join our platform team."
+    salary_text: "₹21-27 LPA"
+  expect: ELIGIBLE
+  reasons: [location_unclear]
+
+- name: remote_mentions_optional_hybrid_meetups
+  job:
+    id: "m-01"
+    source: "fixture"
+    company: "Cedar Works"
+    title: "Backend Engineer"
+    url: "https://example.com/jobs/m-01"
+    location: "Remote"
+    remote: true
+    description: "Remote-first backend team. Optional hybrid meetups in Bengaluru for anyone who wants to join."
+    salary_text: "₹24-30 LPA"
+  expect: ELIGIBLE
+  reasons: []
+
+- name: remote_mentions_quarterly_onsite_offsite
+  job:
+    id: "m-02"
+    source: "fixture"
+    company: "Meridian Cloud"
+    title: "Backend Engineer"
+    url: "https://example.com/jobs/m-02"
+    location: "Remote"
+    remote: true
+    description: "We run a quarterly onsite offsite for the whole company. Otherwise fully remote backend work in Python."
+    salary_text: "$110k-$130k"
+  expect: ELIGIBLE
+  reasons: []
+
+- name: remote_focus_only_on_backend_not_us_only
+  job:
+    id: "m-03"
+    source: "fixture"
+    company: "Halcyon Dev"
+    title: "Backend Engineer"
+    url: "https://example.com/jobs/m-03"
+    location: "Remote"
+    remote: true
+    description: "Remote role where you focus only on backend services and APIs."
+    salary_text: "$100k-$125k"
+  expect: ELIGIBLE
+  reasons: []
+
+- name: years_founded_not_experience
+  job:
+    id: "m-04"
+    source: "fixture"
+    company: "Brightside Labs"
+    title: "Backend Engineer"
+    url: "https://example.com/jobs/m-04"
+    location: "Remote"
+    remote: true
+    description: "Founded 12 years ago. Requires 2+ years experience with Python."
+    salary_text: "$100k-$120k"
+  expect: ELIGIBLE
+  reasons: []
+
+- name: years_range_four_to_six_stretch
+  job:
+    id: "m-05"
+    source: "fixture"
+    company: "Lattice Data"
+    title: "Backend Engineer"
+    url: "https://example.com/jobs/m-05"
+    location: "Remote"
+    remote: true
+    description: "Looking for 4-6 years of experience building data pipelines."
+    salary_text: "$120k-$140k"
+  expect: STRETCH
+  reasons: [years_stretch]
+
+- name: description_remote_beats_description_onsite
+  job:
+    id: "d-01"
+    source: "fixture"
+    company: "Parallax Works"
+    title: "Backend Engineer"
+    url: "https://example.com/jobs/d-01"
+    location: ""
+    description: "This is a remote role. We hold optional hybrid meetups in Bangalore."
+    salary_text: "₹24-30 LPA"
+  expect: ELIGIBLE
+  reasons: []
+
+- name: years_of_without_experience_not_counted
+  job:
+    id: "d-02"
+    source: "fixture"
+    company: "Harrow Freight"
+    title: "Backend Engineer"
+    url: "https://example.com/jobs/d-02"
+    location: "Remote"
+    remote: true
+    description: "We bring 12 years of operating history to every release. Remote team."
+    salary_text: "$100k-$120k"
+  expect: ELIGIBLE
+  reasons: []
+
+- name: onsite_ncr_city_only_in_description
+  job:
+    id: "g-01"
+    source: "fixture"
+    company: "Cinder Robotics"
+    title: "Backend Engineer"
+    url: "https://example.com/jobs/g-01"
+    location: ""
+    description: "Onsite in Gurugram. Build warehouse routing services in Go."
+    salary_text: "₹20-26 LPA"
+  expect: ELIGIBLE
+  reasons: []
+
+- name: onsite_non_ncr_location_beats_description_ncr_mention
+  job:
+    id: "g-02"
+    source: "fixture"
+    company: "Quarry Systems"
+    title: "Backend Engineer"
+    url: "https://example.com/jobs/g-02"
+    location: "Pune"
+    description: "Hybrid role, two days a week at our Gurugram office. Python services."
+    salary_text: "₹20-28 LPA"
+  expect: INELIGIBLE
+  reasons: [onsite_outside_ncr]
