@@ -106,3 +106,18 @@ async def test_fetch_fx_reads_rates_from_response():
 )
 def test_parse_units_years_and_ranges(text, expected):
     assert parse_salary(text) == expected
+
+
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        ("$2000/month", PayRange(2000, 2000, "USD", "month")),
+        ("₹2000 per month", PayRange(2000, 2000, "INR", "month")),
+        ("$2025/month", PayRange(2025, 2025, "USD", "month")),
+        ("₹18-24 LPA (FY 2026-27)", PayRange(1.8e6, 2.4e6, "INR", "year")),
+        ("₹18-24 LPA FY26", PayRange(1.8e6, 2.4e6, "INR", "year")),
+        ("₹18-24 LPA 2026/27", PayRange(1.8e6, 2.4e6, "INR", "year")),
+    ],
+)
+def test_bare_salary_numbers_and_date_tokens(text, expected):
+    assert parse_salary(text) == expected

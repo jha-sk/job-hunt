@@ -43,12 +43,26 @@ _NUMBER = re.compile(
 _UNIT = {"lpa": LAKH, "lakh": LAKH, "lakhs": LAKH, "l": LAKH, "k": 1e3, "cr": 1e7, "crore": 1e7}
 _INR_UNITS = {"lpa", "lakh", "lakhs", "l", "cr", "crore"}  # units that only make sense in INR
 _PARENS = re.compile(r"\([^)]*\)")
-# Year-like tokens (optionally a FY range such as "2026-27") that carry no pay unit.
-_YEAR = re.compile(
-    r"\b(?:FY\s*)?(?:19|20)\d{2}(?:\s*[-–/]\s*\d{2,4})?\b"
-    r"(?!\s*(?:LPA|lakhs?|crore|Cr|L|k)\b)",
+# Date-like tokens only: "FY26", "FY 2026-27". Bare 4-digit numbers stay (they may be salaries).
+_FY = re.compile(r"\bFY\s*(?:\d{4}|\d{2})(?:\s*[-–/]\s*\d{2,4})?\b", re.IGNORECASE)
+# Year ranges such as "2026-27" or "2026–2027", unless a currency precedes or a pay period/unit follows.
+_YEAR_RANGE = re.compile(
+    r"\b(?:19|20)\d{2}\s*[-–/]\s*(?:19|20)?\d{2}\b"
+    r"(?!\s*(?:/|per\b|LPA\b|lakhs?\b|crore\b|Cr\b|L\b|k\b))",
     re.IGNORECASE,
 )
+_CURRENCY_BEFORE = re.compile(r"(?:₹|\$|€|£|\b(?:rs|inr|usd|eur|gbp))\s*$", re.IGNORECASE)
+
+
+def _blank(pattern: re.Pattern[str], text: str, keep_if_currency: bool) -> str:
+    """Replace matches with spaces (same length, so offsets stay valid)."""
+
+    def repl(m: re.Match[str]) -> str:
+        if keep_if_currency and _CURRENCY_BEFORE.search(text[: m.start()]):
+            return m.group()
+        return " " * len(m.group())
+
+    return pattern.sub(repl, text)
 _CURRENCY = [
     ("INR", re.compile(r"₹|\b(?:rs|inr)\b", re.IGNORECASE)),
     ("USD", re.compile(r"\$|\busd\b", re.IGNORECASE)),
@@ -61,7 +75,9 @@ def parse_salary(text: str | None) -> PayRange | None:
     if not text:
         return None
     # Blank out parenthesised notes and year tokens, keeping offsets, so they yield no numbers.
-    clean = _YEAR.sub(lambda m: " " * len(m.group()), _PARENS.sub(lambda m: " " * len(m.group()), text))
+    clean = _blank(_PARENS, text, keep_if_currency=False)
+    clean = _blank(_YEAR_RANGE, clean, keep_if_currency=True)
+    clean = _blank(_FY, clean, keep_if_currency=False)
     matches = list(_NUMBER.finditer(clean))
     if not matches:
         return None
