@@ -1,0 +1,1 @@
+"""Job-hunt pipeline package."""
