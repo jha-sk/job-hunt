@@ -992,3 +992,42 @@
     salary_text: "$90k - $120k"
   expect: ELIGIBLE
   reasons: []
+
+- name: e2e_clickhouse_remote_netherlands
+  job:
+    id: "x-clickhouse"
+    source: "fixture"
+    company: "clickhouse"
+    title: "Core Software Engineer (C++) - Remote"
+    url: "https://example.com/jobs/clickhouse"
+    location: "The Netherlands"
+    description: "Build services."
+  expect: INELIGIBLE
+  reasons: [pay_unknown, remote_region_restricted]
+
+- name: e2e_remote_pipe_germany
+  job:
+    id: "x-remote-germany"
+    source: "fixture"
+    company: "Acme"
+    title: "Backend Engineer"
+    url: "https://example.com/jobs/rg"
+    location: "Remote | Germany"
+    remote: true
+    description: "Build services."
+  expect: INELIGIBLE
+  reasons: [pay_unknown, remote_region_restricted]
+
+- name: e2e_keep_remote_bangalore
+  job:
+    id: "x-remote-blr"
+    source: "fixture"
+    company: "Acme"
+    title: "Backend Engineer"
+    url: "https://example.com/jobs/rb"
+    location: "Remote - Bangalore"
+    remote: true
+    description: "Build services."
+    salary_text: "₹22-28 LPA"
+  expect: ELIGIBLE
+  reasons: []

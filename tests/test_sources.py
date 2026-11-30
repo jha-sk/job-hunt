@@ -141,3 +141,16 @@ def test_wwr_empty_company_prefix_falls_back():
     job = parse(xml)[0]
     assert job.company == "WWR"
     assert job.title == "Staff Engineer"
+
+
+def test_ashby_hybrid_is_not_remote():
+    from jobhunt.sources import ashby
+
+    def posting(wt, is_remote):
+        return {
+            "title": "Engineer", "jobUrl": f"https://x/{wt}", "location": "San Francisco",
+            "isRemote": is_remote, "workplaceType": wt, "descriptionPlain": "d",
+        }
+
+    jobs = ashby.parse({"jobs": [posting("Hybrid", True), posting("Remote", True), posting(None, True)]}, "co")
+    assert [j.remote for j in jobs] == [False, True, True]

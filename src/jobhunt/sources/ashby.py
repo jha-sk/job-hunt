@@ -10,6 +10,7 @@ def parse(data: dict, slug: str) -> list[Job]:
     def _one(j):
         if j.get("isListed") is False:
             return None
+        wt = j.get("workplaceType")  # isRemote is true for Hybrid roles too
         comp = j.get("compensation") or {}
         return make_job(
             NAME,
@@ -17,7 +18,7 @@ def parse(data: dict, slug: str) -> list[Job]:
             title=j["title"],
             url=j["jobUrl"],
             location=j.get("location") or "",
-            remote=j.get("isRemote"),
+            remote=(wt == "Remote") if wt else j.get("isRemote"),
             description=j.get("descriptionPlain")
             or strip_html(j.get("descriptionHtml")),
             posted_at=from_iso(j.get("publishedAt")),

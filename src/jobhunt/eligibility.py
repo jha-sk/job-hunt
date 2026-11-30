@@ -28,6 +28,17 @@ REGION_RE = re.compile(
     r"|\bEU\b|\bEurope\b|\bEMEA\b|\bLATAM\b|\bLatin America\b|\bAmericas\b|\bNorth America\b",
     re.IGNORECASE,
 )
+# Words that can sit beside "Remote" in a location without naming a place.
+LOCATION_NOISE_RE = re.compile(
+    r"\b(remote|remotely|hybrid|onsite|on-site|work from home|wfh|distributed|anywhere|full[- ]?time|"
+    r"part[- ]?time|contract|flexible|hq|or|and|in|from|the|only|first|friendly|eligible|based|"
+    r"permanent|office|team|role)\b",
+    re.IGNORECASE,
+)
+INDIAN_CITY_RE = re.compile(
+    r"\b(bangalore|bengaluru|mumbai|pune|hyderabad|chennai|kolkata|ahmedabad|jaipur|kochi|indore)\b",
+    re.IGNORECASE,
+)
 PLACEHOLDER_LOCATIONS = {
     "", "na", "n/a", "tbd", "tba", "-", "none", "unknown", "multiple locations", "various",
     "multiple", "india", "republic of india",
@@ -143,7 +154,15 @@ def check(
     elif mode == "remote":
         restricted_text = RESTRICTED_RE.search(text) and not INDIA_OK_RE.search(text)
         restricted_head = REGION_RE.search(head) and not INDIA_OK_RE.search(head)
-        if restricted_text or restricted_head:
+        # A place named beside "remote" (e.g. "Remote | The Netherlands") restricts it unless India-OK.
+        leftover = re.sub(r"[\W\d_]+", " ", LOCATION_NOISE_RE.sub(" ", loc)).strip()
+        restricted_place = (
+            bool(leftover)
+            and not INDIA_OK_RE.search(head)
+            and not INDIAN_CITY_RE.search(loc)
+            and not _has_ncr_city(loc, profile)
+        )
+        if restricted_text or restricted_head or restricted_place:
             reasons.add("remote_region_restricted")
     else:
         reasons.add("location_unclear")
