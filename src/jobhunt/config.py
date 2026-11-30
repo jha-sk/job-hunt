@@ -11,6 +11,9 @@ def load_profile(path: Path) -> Profile:
 
 
 def save_run_constraints(path: Path, floor_inr_lpa: float, floor_usd: float) -> None:
-    data = {"floor_inr_lpa": floor_inr_lpa, "floor_usd": floor_usd}
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(yaml.safe_dump(data, sort_keys=True), encoding="utf-8")
+    """Update only floor_inr_lpa and floor_usd in an existing profile YAML."""
+    with path.open(encoding="utf-8") as fh:
+        data = yaml.safe_load(fh)
+    data["floor_inr_lpa"] = floor_inr_lpa
+    data["floor_usd"] = floor_usd
+    path.write_text(yaml.safe_dump(data, sort_keys=False, allow_unicode=True), encoding="utf-8")

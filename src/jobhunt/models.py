@@ -2,7 +2,7 @@ from datetime import datetime
 from enum import StrEnum
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class Job(BaseModel):
@@ -31,11 +31,11 @@ class Skill(BaseModel):
 
 
 class Profile(BaseModel):
-    years: float
+    years: float = Field(gt=0)
     title_include: list[str]  # regex
     title_exclude: list[str]  # regex
     onsite_cities: list[str]
-    floor_inr_lpa: float
-    floor_usd: float
+    floor_inr_lpa: float = Field(gt=0)
+    floor_usd: float = Field(gt=0)
     exclude_companies: list[str]
     skills: list[Skill]
