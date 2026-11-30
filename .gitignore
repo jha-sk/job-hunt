@@ -1,0 +1,20 @@
+# personal / private material — never in the public repo
+data-private/
+inputs/
+resume/
+tailored/
+archive/
+FAQ.md
+ONBOARDING.md
+docs/SPEC.md
+docs/superpowers/
+.env
+*.db
+*.db-*
+logs/
+# tooling
+.superpowers/
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
