@@ -74,9 +74,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "eval":
         from jobhunt.evals import admission
 
-        sys.argv = ["jobhunt eval", "--tier", args.tier]
-        admission.main()
-        return 0
+        return admission.main(["--tier", args.tier])
     return _run(args)
 
 

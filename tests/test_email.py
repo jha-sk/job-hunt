@@ -81,3 +81,33 @@ def test_send_digest_uses_gmail_ssl(monkeypatch):
     assert calls["addr"] == ("smtp.gmail.com", 465)
     assert calls["login"] == ("a@g.com", "pw")
     assert calls["msg"]["To"] == "to@x.com"
+
+
+def test_redaction_scrubs_fields_not_markup():
+    s = _summary([_ranked(1, Eligibility.ELIGIBLE, title="Yes we hire +91 98765 43210")])
+    s.top[0].job.url = "https://jobs.example.com/yes/1"
+    html = mail.render_digest(s, secrets=["+91 98765 43210"])
+    assert "98765" not in html
+    assert "Yes we hire" in html
+    assert 'href="https://jobs.example.com/yes/1"' in html and "<table>" in html
+
+
+def test_subject_uses_post_recheck_counts_and_body_labels_prescreen():
+    s = _summary([_ranked(1, Eligibility.ELIGIBLE)])
+    s.ranked_eligible, s.ranked_stretch = 1, 0
+    s.counts["eligible"], s.counts["stretch"] = 9, 8
+    assert "pre-screen" in mail.render_digest(s)
+    calls = {}
+
+    class FakeSMTP:
+        def __init__(self, *a, **k): ...
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def login(self, u, p): ...
+        def send_message(self, msg): calls["msg"] = msg
+
+    import pytest
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(mail.smtplib, "SMTP_SSL", FakeSMTP)
+        mail.send_digest(s, "a@g.com", "pw", "to@x.com")
+    assert "1 eligible" in calls["msg"]["Subject"] and "9" not in calls["msg"]["Subject"]

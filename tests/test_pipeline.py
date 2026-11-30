@@ -45,11 +45,20 @@ def _cfg(tmp_path, router, **kw) -> RunConfig:
     )
 
 
-def _mock(router: respx.MockRouter, drop: str | None = None) -> None:
+ALL_HOSTS = [
+    "boards-api.greenhouse.io", "api.lever.co", "api.ashbyhq.com", "remotive.com",
+    "remoteok.com", "himalayas.app", "jobicy.com", "weworkremotely.com", "hn.algolia.com",
+]
+
+
+def _mock(router: respx.MockRouter, drop: list[str] | None = None, fx_down: bool = False) -> None:
     _mock_all(router)
-    router.get(host="open.er-api.com").respond(200, json=FX_BODY)
-    if drop:
-        router.get(host=drop).mock(side_effect=httpx.ConnectError("down"))
+    if fx_down:
+        router.get(host="open.er-api.com").mock(side_effect=httpx.ConnectError("down"))
+    else:
+        router.get(host="open.er-api.com").respond(200, json=FX_BODY)
+    for host in drop or []:
+        router.get(host=host).mock(side_effect=httpx.ConnectError("down"))
 
 
 async def test_pipeline_end_to_end_offline(tmp_path):
@@ -101,11 +110,61 @@ async def test_no_admitted_models_defers_everything(tmp_path):
 
 async def test_failed_source_marks_stage_but_continues(tmp_path):
     with respx.mock(assert_all_called=False) as r:
-        _mock(r, drop="remotive.com")
+        _mock(r, drop=["remotive.com"])
         s = await run(_cfg(tmp_path, StubRouter()))
-    assert "harvest" in s.failed_stages
+    assert "harvest" not in s.failed_stages  # 1 of 9 sources is under the 20% threshold
+    assert any("remotive" in w for w in s.warnings)
     assert s.per_source["remotive"].error
     assert s.counts["fetched"] > 0 and s.counts["extracted"] > 0
+
+
+async def test_many_failed_sources_fail_harvest_stage(tmp_path):
+    with respx.mock(assert_all_called=False) as r:
+        _mock(r, drop=["remotive.com", "remoteok.com"])  # 2 of 9 > 20%
+        s = await run(_cfg(tmp_path, StubRouter()))
+    assert "harvest" in s.failed_stages
+    assert s.counts["fetched"] > 0 and s.counts["extracted"] > 0
+
+
+async def test_zero_fetched_fails_harvest_and_keeps_deferred(tmp_path):
+    with respx.mock(assert_all_called=False) as r:
+        _mock(r)
+        first = await run(_cfg(tmp_path, StubRouter(fail_after=0)))
+    with respx.mock(assert_all_called=False) as r:
+        _mock(r, drop=ALL_HOSTS)
+        mid = await run(_cfg(tmp_path, StubRouter()))
+    assert "harvest" in mid.failed_stages and mid.counts["extracted"] == 0
+    with respx.mock(assert_all_called=False) as r:
+        _mock(r)
+        last = await run(_cfg(tmp_path, StubRouter()))
+    assert last.counts["extracted"] == first.counts["deferred"]
+
+
+async def test_time_budget_defers_rest(tmp_path):
+    ticks = iter(range(0, 100_000, 1000))
+    with respx.mock(assert_all_called=False) as r:
+        _mock(r)
+        cfg = replace(_cfg(tmp_path, StubRouter()), time_budget_s=1500, clock=lambda: next(ticks))
+        s = await run(cfg)
+    assert s.counts["extracted"] == 1
+    assert s.counts["deferred"] == s.counts["eligible"] + s.counts["stretch"] - 1
+    assert "time budget" in next((tmp_path / "logs").glob("digest-*.html")).read_text()
+
+
+async def test_fx_failure_uses_fallback_with_warning(tmp_path):
+    with respx.mock(assert_all_called=False) as r:
+        _mock(r, fx_down=True)
+        s = await run(_cfg(tmp_path, StubRouter()))
+    assert any("fx" in w.lower() for w in s.warnings)
+    assert s.failed_stages == []
+
+
+async def test_ranked_counts_are_post_recheck(tmp_path):
+    with respx.mock(assert_all_called=False) as r:
+        _mock(r)
+        s = await run(_cfg(tmp_path, StubRouter()))
+    assert s.ranked_eligible + s.ranked_stretch == len(s.ranked_all) > 0
+    assert s.ranked_eligible == sum(t.eligibility == Eligibility.ELIGIBLE for t in s.ranked_all)
 
 
 async def test_non_dry_run_without_email_env_fails_notify(tmp_path, monkeypatch):
@@ -127,6 +186,19 @@ async def test_digest_has_no_profile_pii(tmp_path, monkeypatch):
     html = next((tmp_path / "logs").glob("digest-*.html")).read_text()
     for v in ("Zorp Secret", "98765 43210", "a@b.com"):
         assert v not in html
+
+
+def test_redaction_secrets_skip_common_words(tmp_path, monkeypatch):
+    from jobhunt.pipeline import redaction_secrets
+
+    monkeypatch.delenv("JOBHUNT_REDACT", raising=False)
+    (tmp_path / "answers.yaml").write_text(
+        "relocate: 'Yes'\ncountry: India\nyears: 5\nphone: '+91 98765 43210'\n"
+        "addr: 12 Park Street Delhi\nmail: me@example.com\n"
+    )
+    got = redaction_secrets(tmp_path)
+    assert "Yes" not in got and "India" not in got and "5" not in got
+    assert "+91 98765 43210" in got and "me@example.com" in got and "12 Park Street Delhi" in got
 
 
 def test_cli_exit_code_and_dry_run_env(monkeypatch):

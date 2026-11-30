@@ -2,6 +2,9 @@
 
 import json
 import os
+import re
+import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -16,10 +19,10 @@ from jobhunt.llm.router import Router, TierExhausted
 from jobhunt.llm.usage import UsageStore
 from jobhunt.models import Eligibility, Job
 from jobhunt.notify.email import render_digest, send_digest
-from jobhunt.pay import fetch_fx
+from jobhunt.pay import fetch_fx_live, load_fx_fallback
 from jobhunt.score import FitResult, JDFacts, extract, fit
 from jobhunt.sources import all_sources, harvest
-from jobhunt.sources.base import SourceResult
+from jobhunt.sources.base import HarvestReport, SourceResult
 
 NO_MODELS_MSG = "no admitted models — run `jobhunt eval --tier B`"
 
@@ -37,6 +40,8 @@ class RunConfig:
     logs_dir: Path = Path("logs")
     router: object | None = None  # injected for tests; skips admitted.json handling
     fx: dict[str, float] | None = None
+    time_budget_s: float = 1500
+    clock: Callable[[], float] = time.monotonic
 
 
 @dataclass
@@ -61,6 +66,11 @@ class RunSummary:
     failed_stages: list[str]
     models_used: list[str] = field(default_factory=list)
     no_models: bool = False
+    warnings: list[str] = field(default_factory=list)
+    ranked_eligible: int = 0
+    ranked_stretch: int = 0
+    ranked_all: list[RankedJob] = field(default_factory=list)
+    budget_hit: bool = False
 
 
 def freshness(job: Job, now: datetime) -> float:
@@ -81,11 +91,27 @@ def _string_values(node) -> list[str]:
     return []
 
 
+_PII_RE = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+|\+\d[\d\s().-]{7,}\d|(?<!\d)\d{5}[ -]?\d{5}(?!\d)")
+_COMMON = {
+    "yes", "no", "true", "false", "none", "india", "remote", "onsite", "hybrid", "n/a",
+    "not applicable", "immediately", "negotiable", "english", "hindi",
+}
+
+
+def _worth_redacting(value: str) -> bool:
+    v = value.strip()
+    return bool(_PII_RE.search(v)) or (len(v) >= 6 and v.lower() not in _COMMON)
+
+
 def redaction_secrets(data_dir: Path) -> list[str]:
     out = [ln.strip() for ln in os.environ.get("JOBHUNT_REDACT", "").splitlines() if ln.strip()]
     answers = data_dir / "answers.yaml"
     if answers.exists():
-        out += _string_values(yaml.safe_load(answers.read_text(encoding="utf-8")))
+        out += [
+            v
+            for v in _string_values(yaml.safe_load(answers.read_text(encoding="utf-8")))
+            if _worth_redacting(v)
+        ]
     for var in ("GMAIL_ADDRESS", "DIGEST_RECIPIENT_EMAIL"):
         if os.environ.get(var):
             out.append(os.environ[var])
@@ -100,12 +126,19 @@ def _admitted(data_dir: Path) -> set[str]:
         return set()
 
 
-async def _get_fx(store: Store, client: httpx.AsyncClient) -> dict[str, float]:
+async def _get_fx(
+    store: Store, client: httpx.AsyncClient, warnings: list[str]
+) -> dict[str, float]:
     key = f"fx:{datetime.now(UTC).date().isoformat()}"
     cached = store.get_kv(key)
     if cached:
         return json.loads(cached)
-    fx = await fetch_fx(client)
+    try:
+        fx = await fetch_fx_live(client)
+    except Exception as e:  # noqa: BLE001 - any fetch failure degrades to older rates
+        stale = store.get_latest_kv("fx:")
+        warnings.append(f"FX fetch failed ({type(e).__name__}); using " + ("last cached rates" if stale else "fallback rates"))
+        return json.loads(stale) if stale else load_fx_fallback()
     store.put_kv(key, json.dumps(fx))
     return fx
 
@@ -141,6 +174,7 @@ async def run(cfg: RunConfig) -> RunSummary:
     profile = load_profile(cfg.profile_path)
     secrets = redaction_secrets(cfg.data_dir)
     failed: list[str] = []
+    warnings: list[str] = []
     counts = dict.fromkeys(
         ("fetched", "new", "eligible", "stretch", "ineligible", "extracted", "deferred"), 0
     )
@@ -152,30 +186,45 @@ async def run(cfg: RunConfig) -> RunSummary:
     if router is None:
         admitted = _admitted(cfg.data_dir)
         if admitted:
-            router = Router(
-                cfg.models_cfg,
-                admitted=admitted,
-                usage=UsageStore(cfg.data_dir / "state" / "usage.db"),
-                secrets=secrets,
-                log_path=log_path,
-            )
+            try:
+                router = Router(
+                    cfg.models_cfg,
+                    admitted=admitted,
+                    usage=UsageStore(cfg.data_dir / "state" / "usage.db"),
+                    secrets=secrets,
+                    log_path=log_path,
+                )
+            except Exception as e:  # noqa: BLE001
+                failed.append("router")
+                warnings.append(f"router setup failed ({type(e).__name__})")
+                no_models = True
         else:
             no_models = True
 
     async with httpx.AsyncClient(follow_redirects=True, timeout=20) as client:
-        fx = cfg.fx or await _get_fx(store, client)
-
-        # 1. re-queue deferred jobs
-        requeued = [
-            j for jid in store.pop_deferred(cfg.max_extract) if (j := store.get_job(jid))
-        ]
+        fx = cfg.fx or await _get_fx(store, client, warnings)
 
         # 2. harvest
-        boards = yaml.safe_load(cfg.boards_cfg.read_text(encoding="utf-8")) or {}
-        report = await harvest(all_sources(boards), client)
+        try:
+            boards = yaml.safe_load(cfg.boards_cfg.read_text(encoding="utf-8")) or {}
+            report = await harvest(all_sources(boards), client)
+        except Exception as e:  # noqa: BLE001
+            report = HarvestReport()
+            warnings.append(f"harvest crashed ({type(e).__name__})")
     counts["fetched"] = len(report.jobs)
-    if any(r.error for r in report.per_source.values()):
+    bad = sorted(n for n, r in report.per_source.items() if r.error)
+    harvest_failed = counts["fetched"] == 0 or len(bad) > 0.2 * max(len(report.per_source), 1)
+    if harvest_failed:
         failed.append("harvest")
+    else:
+        warnings += [f"source failed: {n}: {report.per_source[n].error}" for n in bad]
+
+    # 1. re-queue deferred jobs (only once harvest looks healthy)
+    requeued = (
+        []
+        if harvest_failed
+        else [j for jid in store.pop_deferred(cfg.max_extract) if (j := store.get_job(jid))]
+    )
 
     # 3. upsert (new only)
     new = store.upsert_jobs(report.jobs)
@@ -196,8 +245,16 @@ async def run(cfg: RunConfig) -> RunSummary:
 
     # 5. extract
     extracted: list[tuple[Job, JDFacts]] = []
+    t0 = cfg.clock()
+    budget_hit = False
     for i, job in enumerate(queue):
         rest = queue[i:]
+        if router is not None and cfg.clock() - t0 >= cfg.time_budget_s:
+            budget_hit = True
+            for j in rest:
+                store.defer(j.id, "B", "time budget")
+            counts["deferred"] += len(rest)
+            break
         if router is None or i >= cfg.max_extract:
             reason = NO_MODELS_MSG if router is None else "over max_extract"
             for j in rest:
@@ -242,6 +299,11 @@ async def run(cfg: RunConfig) -> RunSummary:
         failed_stages=failed,
         models_used=_models_used(log_path, log_offset),
         no_models=no_models,
+        warnings=warnings,
+        ranked_eligible=sum(r.eligibility == Eligibility.ELIGIBLE for r in ranked),
+        ranked_stretch=sum(r.eligibility == Eligibility.STRETCH for r in ranked),
+        ranked_all=ranked,
+        budget_hit=budget_hit,
     )
 
     # 9. digest (always saved to logs/; emailed unless dry run)
@@ -257,7 +319,7 @@ async def run(cfg: RunConfig) -> RunSummary:
                 raise RuntimeError("missing GMAIL_ADDRESS / GMAIL_APP_PASSWORD / DIGEST_RECIPIENT_EMAIL")
             send_digest(summary, user, pw, to, html=html)
         except Exception as e:  # noqa: BLE001
-            print(f"notify failed: {type(e).__name__}: {e}")
+            print(f"notify failed: {type(e).__name__}")
             failed.append("notify")
 
     # 10. record

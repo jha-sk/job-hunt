@@ -165,14 +165,19 @@ def load_fx_fallback() -> dict[str, float]:
         return {k: float(v) for k, v in yaml.safe_load(fh).items()}
 
 
+async def fetch_fx_live(client: httpx.AsyncClient) -> dict[str, float]:
+    """Live USD-based rates; raises on any error."""
+    resp = await client.get(FX_URL, timeout=10)
+    resp.raise_for_status()
+    return {k: float(v) for k, v in resp.json()["rates"].items()}
+
+
 async def fetch_fx(client: httpx.AsyncClient) -> dict[str, float]:
     """Live USD-based rates; falls back to config/fx_fallback.yaml on any error.
 
     Daily caching belongs to the store, not here.
     """
     try:
-        resp = await client.get(FX_URL, timeout=10)
-        resp.raise_for_status()
-        return {k: float(v) for k, v in resp.json()["rates"].items()}
+        return await fetch_fx_live(client)
     except (httpx.HTTPError, ValueError, KeyError, TypeError):
         return load_fx_fallback()

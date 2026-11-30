@@ -101,6 +101,13 @@ class Store:
         row = self._conn.execute("SELECT value FROM kv WHERE key = ?", (key,)).fetchone()
         return row[0] if row else None
 
+    def get_latest_kv(self, prefix: str) -> str | None:
+        """Value of the lexicographically greatest key starting with `prefix`."""
+        row = self._conn.execute(
+            "SELECT value FROM kv WHERE key LIKE ? ORDER BY key DESC LIMIT 1", (prefix + "%",)
+        ).fetchone()
+        return row[0] if row else None
+
     def put_kv(self, key: str, value: str) -> None:
         with self._conn:
             self._conn.execute(

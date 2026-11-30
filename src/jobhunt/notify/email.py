@@ -1,3 +1,4 @@
+import re
 import smtplib
 from datetime import UTC, datetime
 from email.message import EmailMessage
@@ -21,7 +22,11 @@ def status_line(summary) -> str:
         f"sources OK {len(ok)}, failed {len(bad)}" + (f" ({', '.join(bad)})" if bad else ""),
         "models used: " + (", ".join(summary.models_used) or "none"),
         f"fetched {c['fetched']}, new {c['new']}, extracted {c['extracted']}",
+        f"pre-screen (regex): eligible {c['eligible']}, stretch {c['stretch']}, ineligible {c['ineligible']}",
+        f"ranked after extraction: eligible {summary.ranked_eligible}, stretch {summary.ranked_stretch}",
     ]
+    if summary.budget_hit:
+        parts.append("time budget reached; remainder deferred")
     if c["deferred"]:
         parts.append(f"{c['deferred']} deferred, waiting for quota")
     if summary.no_models:
@@ -30,23 +35,27 @@ def status_line(summary) -> str:
 
 
 def render_digest(summary, secrets: list[str] | tuple[str, ...] = ()) -> str:
+    pats = [
+        re.compile(re.escape(x), re.IGNORECASE)
+        for x in sorted({x.strip() for x in secrets if x and x.strip()}, key=len, reverse=True)
+    ]
+
+    def scrub(value) -> str:
+        text = str(value)
+        for p in pats:
+            text = p.sub("[REDACTED]", text)
+        return text
+
     rows = summary.top
-    html = _ENV.get_template("digest.html.j2").render(
+    return _ENV.get_template("digest.html.j2").render(
         date=datetime.now(UTC).date().isoformat(),
         failed_stages=summary.failed_stages,
+        warnings=summary.warnings,
         status_line=status_line(summary),
         eligible=[r for r in rows if r.eligibility == Eligibility.ELIGIBLE],
         stretch=[r for r in rows if r.eligibility == Eligibility.STRETCH],
+        scrub=scrub,
     )
-    for s in sorted({s.strip() for s in secrets if s and s.strip()}, key=len, reverse=True):
-        html = _replace_ci(html, s)
-    return html
-
-
-def _replace_ci(text: str, needle: str) -> str:
-    import re
-
-    return re.sub(re.escape(needle), "[REDACTED]", text, flags=re.IGNORECASE)
 
 
 def send_digest(
@@ -58,9 +67,8 @@ def send_digest(
     secrets: list[str] | tuple[str, ...] = (),
 ) -> None:
     html = html if html is not None else render_digest(summary, secrets)
-    c = summary.counts
     msg = EmailMessage()
-    msg["Subject"] = f"Job digest: {c['eligible']} eligible, {c['stretch']} stretch"
+    msg["Subject"] = f"Job digest: {summary.ranked_eligible} eligible, {summary.ranked_stretch} stretch"
     msg["From"] = smtp_user
     msg["To"] = to_addr
     msg.set_content(status_line(summary) + "\n\nOpen in an HTML-capable client.")

@@ -10,16 +10,17 @@ th,td{border-bottom:1px solid #ddd;padding:6px;text-align:left;vertical-align:to
 </style></head><body>
 <h1>Job digest {{ date }}</h1>
 {% for stage in failed_stages %}<p class="failed" style="color:red">FAILED stage: {{ stage }}</p>{% endfor %}
-<p class="status">{{ status_line }}</p>
+{% for w in warnings %}<p class="flag">Warning: {{ scrub(w) }}</p>{% endfor %}
+<p class="status">{{ scrub(status_line) }}</p>
 {% macro table(rows) %}
 <table><tr><th>Company</th><th>Title</th><th>Fit</th><th>Eligibility</th><th>Pay</th><th>Missing must-haves</th></tr>
 {% for r in rows %}<tr>
-<td>{{ r.job.company }}</td>
-<td><a href="{{ r.job.url }}">{{ r.job.title }}</a><br>{{ r.job.url }}</td>
+<td>{{ scrub(r.job.company) }}</td>
+<td><a href="{{ scrub(r.job.url) }}">{{ scrub(r.job.title) }}</a><br>{{ scrub(r.job.url) }}</td>
 <td>{{ r.fit.score }}{% for f in r.fit.flags %}<br><span class="flag">{{ f }}</span>{% endfor %}</td>
-<td>{{ r.eligibility.value }}{% if r.reasons %}<br>{{ r.reasons | join(", ") }}{% endif %}</td>
-<td>{{ r.pay_text }}</td>
-<td>{{ r.fit.missing | join(", ") or "-" }}</td>
+<td>{{ r.eligibility.value }}{% if r.reasons %}<br>{{ scrub(r.reasons | join(", ")) }}{% endif %}</td>
+<td>{{ scrub(r.pay_text) }}</td>
+<td>{{ scrub(r.fit.missing | join(", ") or "-") }}</td>
 </tr>{% endfor %}
 </table>
 {% endmacro %}

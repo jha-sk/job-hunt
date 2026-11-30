@@ -161,14 +161,15 @@ def _print_table(results: dict[str, AdmissionResult]) -> None:
         print(f"{mid:60} {r.json_valid_rate:6.2f} {r.field_accuracy:6.2f}  {verdict}")
 
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--tier", required=True, choices=["A", "B"])
     ap.add_argument("--config", type=Path, default=MODELS_CFG)
     ap.add_argument("--out", type=Path, default=ADMITTED_PATH)
-    args = ap.parse_args()
+    args = ap.parse_args(argv)
     _print_table(asyncio.run(run_admission(args.config, args.tier, out_path=args.out)))
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
