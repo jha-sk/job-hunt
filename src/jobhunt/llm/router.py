@@ -25,8 +25,8 @@ _MAX_TOTAL_WAIT_S = 90.0
 _ERR_CHARS = 120
 
 
-# OpenCode Zen's free limit is a rolling window (2026-12-01: refused at 00:35 UTC, answering
-# again by 00:55), so a refusal blocks the model for an hour, not the rest of the UTC day.
+# OpenCode Zen's free limit is a small rolling allowance: a few calls, then a refusal carrying
+# retryAfterMs (2026-12-01: ~23 h). Honour the server's wait; fall back to an hour without one.
 OPENCODE_COOLDOWN_S = 3600.0
 
 class TierExhausted(Exception):
@@ -213,7 +213,7 @@ class Router:
                     resp = await litellm.acompletion(model=mid, messages=messages, **kwargs)
             except opencode_cli.OpenCodeUsageLimit as e:
                 self._log(mid, tier, False, started, 0, self._err_text(e, key))
-                self.usage.mark_cooldown(mid, OPENCODE_COOLDOWN_S)
+                self.usage.mark_cooldown(mid, e.retry_after_s or OPENCODE_COOLDOWN_S)
                 return None
             except litellm.RateLimitError as e:
                 self._log(mid, tier, False, started, 0, self._err_text(e, key))

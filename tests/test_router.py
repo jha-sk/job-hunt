@@ -552,3 +552,16 @@ async def test_opencode_usage_limit_is_a_cooldown_not_a_whole_day(tmp_path, monk
     assert usage.is_exhausted("opencode/m1", 100)
     now[0] += router_mod.OPENCODE_COOLDOWN_S + 1
     assert not usage.is_exhausted("opencode/m1", 100)
+
+
+async def test_opencode_retry_after_sets_the_cooldown(tmp_path, monkeypatch):
+    body = LIMIT_BODY.replace("'status': 429,", "'status': 429, 'retryAfterMs': 7200000,")
+    _fake_opencode(tmp_path, monkeypatch, body)
+    now = [1000.0]
+    usage = UsageStore(tmp_path / "u.db", clock=lambda: now[0])
+    with pytest.raises(TierExhausted):
+        await _oc_router(tmp_path, usage=usage).structured("A", "hi", Out)
+    now[0] += 7100
+    assert usage.is_exhausted("opencode/m1", 100)  # still inside the 2 h the server asked for
+    now[0] += 200
+    assert not usage.is_exhausted("opencode/m1", 100)

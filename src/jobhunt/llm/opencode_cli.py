@@ -29,7 +29,14 @@ class OpenCodeError(Exception):
 
 
 class OpenCodeUsageLimit(OpenCodeError):
-    """Free quota spent: the caller should treat it like a daily 429."""
+    """Free quota spent; `retry_after_s` is the server's own wait time when it sent one."""
+
+    def __init__(self, msg: str, retry_after_s: float | None = None):
+        super().__init__(msg)
+        self.retry_after_s = retry_after_s
+
+
+_RETRY_AFTER = re.compile(r'"retryAfterMs"\s*:\s*(\d+)')
 
 
 def available() -> bool:
@@ -100,7 +107,10 @@ async def complete(model_id: str, prompt: str, timeout_s: float | None = None) -
     text, error = _parse(stdout)
     blob = f"{error or ''}\n{err.decode(errors='replace')}"
     if (error or proc.returncode) and _LIMIT.search(blob + stdout):
-        raise OpenCodeUsageLimit("opencode free usage limit reached")
+        m = _RETRY_AFTER.search(blob + stdout)
+        raise OpenCodeUsageLimit(
+            "opencode free usage limit reached", int(m.group(1)) / 1000 if m else None
+        )
     if proc.returncode or error:
         raise OpenCodeError(f"opencode failed (exit {proc.returncode}): {(error or blob).strip()[:200]}")
     return text
