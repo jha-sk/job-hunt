@@ -1,0 +1,82 @@
+{
+ "apiVersion": "2.3.05",
+ "documentationUrl": "https://jobi.cy/apidocs",
+ "unifiedEndpoint": "https://jobicy.com/api/jobs",
+ "friendlyNotice": "Thanks for using Jobicy API! Please ensure Jobicy is clearly credited with a direct link to the source, and all application buttons redirect to the original job URL provided in this feed. That’s all! You might be building something amazing, we wish you the best of luck!",
+ "jobCount": 100,
+ "lastUpdate": "2026-11-30T13:42:43+00:00",
+ "nextCursor": "AwAAAABrDavuAAAAAGsM8CoAAAAAAAJpl5GStyjVOt7ULMvdFdHp_0xjGsH--7hP_G6cSgT0AUpIvGCDtDiQxFOEjDfSINtbx4rhxtFuLtmEt43VCb3kUOk",
+ "hasMore": true,
+ "appliedFilters": {
+  "count": 100
+ },
+ "jobs": [
+  {
+   "id": 164997,
+   "url": "https://jobicy.com/jobs/164997-mid-market-account-manager-german-speaking",
+   "jobSlug": "164997-mid-market-account-manager-german-speaking",
+   "jobTitle": "Mid-Market Account Manager (German Speaking)",
+   "companyName": "Vonage",
+   "companyLogo": "https://jobicy.com/data/server-nyc0409/galaxy/mercury/2025/06/1bac058d-221.jpg",
+   "jobIndustry": [
+    "Sales"
+   ],
+   "jobType": [
+    "Full-Time"
+   ],
+   "jobGeo": "Poland",
+   "jobLevel": "Senior",
+   "jobExcerpt": "Join Vonage and help us innovate cloud communications for businesses worldwide! Vonage Communications APIs As an emerging leader in the $10B+ communications API market, we empower global brands to connect better with their customers, employees, and partners through transformative communications experiences. Vonage API solutions empower organizations to build their custom omnichannel communications structure. This allows&hellip;",
+   "jobDescription": "<h3><strong>Join <a href=\"https://jobicy.com/company/vonage\" target=\"_blank\" rel=\"noopener\">Vonage</a> and help us innovate cloud communications for businesses worldwide!</strong></h3>\n<h3><strong>Vonage Communications APIs</strong></h3>\n<p>As an emerging leader in the $10B+ communications API market, we empower global brands to connect better with their customers, employees, and partners through transformative communications experiences.</p>\n<p>Vonage API solutions empower organizations to build their custom omnichannel communications structure. This allows them to reach and engage customers on their preferred schedule and channel, including voice, video, and messaging.</p>\n<p>Think of a rideshare service instantly connecting with customers, hospital staff conducting remote monitoring, customers verifying their identity before completing a purchase, AI virtual agents servicing customers around the clock, and much more.</p>\n<h3><strong>Why this role matters</strong></h3>\n<p>DACH-NL is one of our key markets in EMEA, with RCS and Network Powered solutions live across carriers. As a Mid-Market Account Manager, you will be at the forefront of driving and closing new business opportunities as well as managing a small portfolio of existing accounts in the DACH-NL region. With a quota tied to new business and margin growth, your impact will be direct and measurable, and your success will fuel Vonage's continued expansion across the region.</p>\n<h3><strong>Your key responsibilities",
+   "pubDate": "2026-11-30T13:42:43+00:00"
+  },
+  {
+   "id": 164996,
+   "url": "https://jobicy.com/jobs/164996-techops-platform-specialist",
+   "jobSlug": "164996-techops-platform-specialist",
+   "jobTitle": "TechOps Platform Specialist",
+   "companyName": "Monzo",
+   "companyLogo": "https://jobicy.com/data/server-nyc0409/galaxy/mercury/2025/06/5b4c0ec3-221.jpg",
+   "jobIndustry": [
+    "DevOps & Infrastructure"
+   ],
+   "jobType": [
+    "Full-Time"
+   ],
+   "jobGeo": "UK",
+   "jobLevel": "Any",
+   "jobExcerpt": "We’re on a mission to make money work for everyone. We’re waving goodbye to the complicated and confusing ways of traditional banking. After starting as a prepaid card, our product offering has grown a lot in the last 10 years in the UK. As well as personal and business bank accounts, we offer joint&hellip;",
+   "jobDescription": "<p><strong><em>🚀 We’re on a mission to make money work for everyone.</em></strong></p>\n<p>We’re waving goodbye to the complicated and confusing ways of traditional banking.</p>\n<p>After starting as a prepaid card, our product offering has grown a lot in the last 10 years in the UK. As well as <a href=\"https://monzo.com/current-account/personal\" rel=\"nofollow ugc noopener\" target=\"_blank\">personal</a> and <a href=\"https://monzo.com/business-banking\" rel=\"nofollow ugc noopener\" target=\"_blank\">business</a> bank accounts, we offer <a href=\"https://monzo.com/current-account/joint-account\" rel=\"nofollow ugc noopener\" target=\"_blank\">joint accounts</a>, <a href=\"https://monzo.com/current-account/16-17\" rel=\"nofollow ugc noopener\" target=\"_blank\">accounts for 16-17 year olds</a>, a <a href=\"https://monzo.com/current-account/under-16s\" rel=\"nofollow ugc noopener\" target=\"_blank\">free kids account</a> and <a href=\"https://monzo.com/flex\" rel=\"nofollow ugc noopener\" target=\"_blank\">credit cards</a> in the UK, with more exciting things to come beyond. Our UK customers can also <a href=\"https://monzo.com/savings\" rel=\"nofollow ugc noopener\" target=\"_blank\">save</a>, <a href=\"https://monzo.com/investments\" rel=\"nofollow ugc noopener\" target=\"_blank\">invest </a>and <a href=\"https://monzo.com/pensions\" rel=\"nofollow ugc noopener\" target=\"_blank\">combine their pensions</a> with us. </p>\n<p>With our hot coral cards and get-paid-early feature, combined with financial education on social media ",
+   "pubDate": "2026-11-30T13:38:24+00:00",
+   "salaryMin": 54700,
+   "salaryMax": 70000,
+   "salaryCurrency": "GBP",
+   "salaryPeriod": "yearly"
+  },
+  {
+   "id": 164995,
+   "url": "https://jobicy.com/jobs/164995-credit-analyst",
+   "jobSlug": "164995-credit-analyst",
+   "jobTitle": "Credit Analyst",
+   "companyName": "Monzo",
+   "companyLogo": "https://jobicy.com/data/server-nyc0409/galaxy/mercury/2025/06/5b4c0ec3-221.jpg",
+   "jobIndustry": [
+    "Finance & Accounting"
+   ],
+   "jobType": [
+    "Full-Time"
+   ],
+   "jobGeo": "UK",
+   "jobLevel": "Any",
+   "jobExcerpt": "We’re on a mission to make money work for everyone. We’re waving goodbye to the complicated and confusing ways of traditional banking. After starting as a prepaid card, our product offering has grown a lot in the last 10 years in the UK. As well as personal and business bank accounts, we offer joint&hellip;",
+   "jobDescription": "<p><strong><em>🚀 We’re on a mission to make money work for everyone.</em></strong></p>\n<p>We’re waving goodbye to the complicated and confusing ways of traditional banking.</p>\n<p>After starting as a prepaid card, our product offering has grown a lot in the last 10 years in the UK. As well as <a href=\"https://monzo.com/current-account/personal\" rel=\"nofollow ugc noopener\" target=\"_blank\">personal</a> and <a href=\"https://monzo.com/business-banking\" rel=\"nofollow ugc noopener\" target=\"_blank\">business</a> bank accounts, we offer <a href=\"https://monzo.com/current-account/joint-account\" rel=\"nofollow ugc noopener\" target=\"_blank\">joint accounts</a>, <a href=\"https://monzo.com/current-account/16-17\" rel=\"nofollow ugc noopener\" target=\"_blank\">accounts for 16-17 year olds</a>, a <a href=\"https://monzo.com/current-account/under-16s\" rel=\"nofollow ugc noopener\" target=\"_blank\">free kids account</a> and <a href=\"https://monzo.com/flex\" rel=\"nofollow ugc noopener\" target=\"_blank\">credit cards</a> in the UK, with more exciting things to come beyond. Our UK customers can also <a href=\"https://monzo.com/savings\" rel=\"nofollow ugc noopener\" target=\"_blank\">save</a>, <a href=\"https://monzo.com/investments\" rel=\"nofollow ugc noopener\" target=\"_blank\">invest </a>and <a href=\"https://monzo.com/pensions\" rel=\"nofollow ugc noopener\" target=\"_blank\">combine their pensions</a> with us. </p>\n<p>With our hot coral cards and get-paid-early feature, combined with financial education on social media ",
+   "pubDate": "2026-11-30T13:38:07+00:00",
+   "salaryMin": 59100,
+   "salaryMax": 79900,
+   "salaryCurrency": "GBP",
+   "salaryPeriod": "yearly"
+  }
+ ],
+ "statusCode": 200,
+ "success": true
+}

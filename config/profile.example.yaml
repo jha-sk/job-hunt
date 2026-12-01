@@ -1,0 +1,56 @@
+# Copy to data-private/profile.yaml and fill in. Skill list here is fictional.
+years: 2.0
+
+title_include:
+  - "(?i)software engineer"
+  - "(?i)\\bSDE\\b"
+  - "(?i)\\bSWE\\b"
+  - "(?i)backend"
+  - "(?i)full[- ]?stack"
+  - "(?i)product engineer"
+  - "(?i)applied (AI|LLM) engineer"
+
+title_exclude:
+  - "(?i)\\b(senior|sr\\.?|staff|principal|lead|manager|director|architect|intern|trainee|qa|sdet|test|support|sales|embedded|android|ios|contract|freelance)\\b"
+  - "(?i)\\b(engineer|developer|sde|swe)\\s*(iii|iv|3|4)\\b"
+  - "(?i)\\bsde\\s*-?\\s*(3|iii)\\b"
+  - "(?i)\\bstaff\\b"
+  - "(?i)\\bprincipal\\b"
+  - "(?i)data scientist"
+  - "(?i)research"
+  - "(?i)machine learning researcher"
+
+onsite_cities:
+  - Gurugram
+  - Gurgaon
+  - Delhi
+  - New Delhi
+  - Noida
+  - Faridabad
+  - Ghaziabad
+
+floor_inr_lpa: 16.0
+floor_usd: 18000
+
+exclude_companies:
+  - Accenture
+
+skills:
+  - name: Python
+    aliases: [py]
+    level: strong
+  - name: Go
+    aliases: [golang]
+    level: working
+  - name: PostgreSQL
+    aliases: [postgres]
+    level: working
+  - name: JavaScript
+    aliases: [js]
+    level: exposure
+  - name: TypeScript
+    aliases: [ts]
+    level: working
+  - name: REST APIs
+    aliases: [rest, restful]
+    level: strong

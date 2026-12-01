@@ -1,0 +1,39 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v5
+
+      - name: Install dependencies
+        run: uv sync --frozen
+
+      - name: Tests
+        run: uv run pytest
+
+      - name: Lint
+        run: uv run ruff check
+
+      - name: Write leak deny list
+        env:
+          LEAK_DENY: ${{ secrets.LEAK_DENY }}
+        run: printf '%s\n' "$LEAK_DENY" > "$RUNNER_TEMP/leak-deny.txt"
+
+      - name: Require deny list
+        run: |
+          # printf always writes at least a newline, so check for a non-blank line.
+          grep -q '[^[:space:]]' "$RUNNER_TEMP/leak-deny.txt" || { echo "LEAK_DENY not set"; exit 1; }
+
+      - name: Leak scan
+        run: python scripts/leak_scan.py . --deny-file "$RUNNER_TEMP/leak-deny.txt"

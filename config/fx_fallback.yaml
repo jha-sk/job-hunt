@@ -1,0 +1,5 @@
+# Fallback FX rates (units per 1 USD), used when open.er-api.com is unreachable.
+USD: 1.0
+INR: 88.0
+EUR: 0.92
+GBP: 0.79

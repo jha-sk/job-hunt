@@ -1,0 +1,43 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Job digest {{ date }}</title>
+<style>
+body{font-family:system-ui,sans-serif;max-width:900px;margin:1em auto;color:#222}
+.failed{color:#b00020;font-weight:bold}
+table{border-collapse:collapse;width:100%}
+th,td{border-bottom:1px solid #ddd;padding:6px;text-align:left;vertical-align:top;font-size:14px}
+.flag{color:#8a5a00}
+.status{background:#f4f4f4;padding:8px}
+</style></head><body>
+<h1>Job digest {{ date }}</h1>
+{% for stage in failed_stages %}<p class="failed" style="color:red">FAILED stage: {{ stage }}</p>{% endfor %}
+{% for w in warnings %}<p class="flag">Warning: {{ scrub(w) }}</p>{% endfor %}
+<p class="status">{{ scrub(status_line) }}</p>
+{% macro table(rows) %}
+<table><tr><th>Company</th><th>Title</th><th>Fit</th><th>Eligibility</th><th>Pay</th><th>Missing must-haves</th></tr>
+{% for r in rows %}<tr>
+<td>{{ scrub(r.job.company) }}</td>
+<td><a href="{{ scrub(r.job.url) }}">{{ scrub(r.job.title) }}</a><br>{{ scrub(r.job.url) }}</td>
+<td>{{ r.fit.score }}{% for f in r.fit.flags %}<br><span class="flag">{{ f }}</span>{% endfor %}</td>
+<td>{{ r.eligibility.value }}{% if r.reasons %}<br>{{ scrub(r.reasons | join(", ")) }}{% endif %}</td>
+<td>{{ scrub(r.pay_text) }}</td>
+<td>{{ scrub(r.fit.missing | join(", ") or "-") }}</td>
+</tr>{% endfor %}
+</table>
+{% endmacro %}
+<h2>Top matches</h2>
+{% if eligible %}{{ table(eligible) }}{% else %}<p>None today.</p>{% endif %}
+<h2>Stretch</h2>
+{% if stretch %}{{ table(stretch) }}{% else %}<p>None today.</p>{% endif %}
+{% if prescreened %}
+<h2>Pre-screened — not yet scored</h2>
+<p>Passed the regex eligibility screen but were deferred this run (no extraction or fit score yet); not ranked.</p>
+<table><tr><th>Company</th><th>Title</th><th>Location</th><th>Eligibility</th></tr>
+{% for p in prescreened %}<tr>
+<td>{{ scrub(p.job.company) }}</td>
+<td><a href="{{ scrub(p.job.url) }}">{{ scrub(p.job.title) }}</a><br>{{ scrub(p.job.url) }}</td>
+<td>{{ scrub(p.job.location or "-") }}</td>
+<td>{{ p.eligibility.value }}{% if p.reasons %}<br>{{ scrub(p.reasons | join(", ")) }}{% endif %}</td>
+</tr>{% endfor %}
+</table>
+{% endif %}
+</body></html>
