@@ -7,7 +7,9 @@
 # 2026-11-30 live check (OpenRouter free tier): gemma-4-26b-a4b-it:free and
 # gemma-4-31b-it:free returned upstream 429 "temporarily rate-limited" on almost every call;
 # nvidia/nemotron-3-ultra-550b-a55b, nemotron-3.5-super-vl and nemotron-3.5-lightning (:free)
-# answered valid JSON in 2-4 s. The OpenRouter free key allows 50 requests/day TOTAL across
+# answered valid JSON in 2-4 s on tiny prompts; on real JDs they reason for 20-90 s (4-12k tokens).
+# 2026-12-01: extra_body reasoning effort "low" cut a real JD from ~60 s to ~22 s with the same
+# answer; reasoning disabled (2 s) merged skills ("Python/PySpark"), so "low" it is. The OpenRouter free key allows 50 requests/day TOTAL across
 # all :free models, hence the provider budget below (counted across every model of a provider).
 # transport: opencode-cli entries need no key; they run through the `opencode` binary (Zen free
 # models). rpd 200 is a conservative guess for the provider's unknown real limit.
@@ -23,15 +25,15 @@ B:
   - {id: opencode/nemotron-3.5-lightning-free, rpm: 10, rpd: 200, family: nemotron, transport: opencode-cli}
   - {id: opencode/mimo-v2.6-flash-free, rpm: 10, rpd: 200, family: mimo, transport: opencode-cli}
   - {id: opencode/hy4-flash-free, rpm: 10, rpd: 200, family: hy4, transport: opencode-cli}
-  - {id: "openrouter/nvidia/nemotron-3.5-lightning:free", rpm: 20, rpd: 50, family: nemotron, provider: openrouter, key_env: OPENROUTER_API_KEY}
-  - {id: "openrouter/nvidia/nemotron-3.5-super-vl:free", rpm: 20, rpd: 50, family: nemotron, provider: openrouter, key_env: OPENROUTER_API_KEY}
+  - {id: "openrouter/nvidia/nemotron-3.5-lightning:free", rpm: 20, rpd: 50, family: nemotron, provider: openrouter, key_env: OPENROUTER_API_KEY, extra_body: {reasoning: {effort: low}}}
+  - {id: "openrouter/nvidia/nemotron-3.5-super-vl:free", rpm: 20, rpd: 50, family: nemotron, provider: openrouter, key_env: OPENROUTER_API_KEY, extra_body: {reasoning: {effort: low}}}
   - {id: "openrouter/google/gemma-4-26b-a4b-it:free", rpm: 20, rpd: 50, family: gemma, key_env: OPENROUTER_API_KEY}
   - {id: "cloudflare/@cf/qwen/qwen3.8-27b", rpm: 30, rpd: 300, family: qwen, key_env: CF_API_TOKEN}
 A:
   - {id: gemini/gemini-3.8-flash, rpm: 10, rpd: 250, family: gemini, key_env: GEMINI_API_KEY}
   - {id: opencode/deepseek-v4.1-flash-free, rpm: 10, rpd: 200, family: deepseek, transport: opencode-cli}
   - {id: opencode/big-pickle, rpm: 10, rpd: 200, family: big-pickle, transport: opencode-cli}
-  - {id: "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free", rpm: 20, rpd: 50, family: nemotron, key_env: OPENROUTER_API_KEY}
+  - {id: "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free", rpm: 20, rpd: 50, family: nemotron, key_env: OPENROUTER_API_KEY, extra_body: {reasoning: {effort: low}}}
   - {id: groq/openai/gpt-oss-120b, rpm: 30, rpd: 1000, family: gpt-oss, key_env: GROQ_API_KEY}
   - {id: sambanova/DeepSeek-V3.2, rpm: 20, rpd: 500, family: deepseek, key_env: SAMBANOVA_API_KEY}
   # TODO: replace placeholder with the best free NVIDIA NIM chat model after verifying.

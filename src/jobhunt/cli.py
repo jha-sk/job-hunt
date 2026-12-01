@@ -74,11 +74,15 @@ def main(argv: list[str] | None = None) -> int:
     e = sub.add_parser("eval")
     e.add_argument("--tier", required=True, choices=["A", "B"])
     e.add_argument("--limit", type=int, default=20)
+    e.add_argument("--model", action="append", default=[], help="evaluate only this model id")
     args = ap.parse_args(argv)
     if args.cmd == "eval":
         from jobhunt.evals import admission
 
-        return admission.main(["--tier", args.tier, "--limit", str(args.limit)])
+        argv = ["--tier", args.tier, "--limit", str(args.limit)]
+        for mid in args.model:
+            argv += ["--model", mid]
+        return admission.main(argv)
     return _run(args)
 
 

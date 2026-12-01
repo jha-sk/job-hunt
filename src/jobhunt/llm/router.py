@@ -25,6 +25,10 @@ _MAX_TOTAL_WAIT_S = 90.0
 _ERR_CHARS = 120
 
 
+# OpenCode Zen's free limit is a rolling window (2026-12-01: refused at 00:35 UTC, answering
+# again by 00:55), so a refusal blocks the model for an hour, not the rest of the UTC day.
+OPENCODE_COOLDOWN_S = 3600.0
+
 class TierExhausted(Exception):
     def __init__(self, tier: str, retry_after: datetime | None = None, reason: str | None = None):
         super().__init__(f"tier {tier} exhausted (retry after {retry_after})")
@@ -191,6 +195,8 @@ class Router:
         kwargs = {"api_key": key, "response_format": {"type": "json_object"}}
         if m.get("api_base"):
             kwargs["api_base"] = m["api_base"]
+        if m.get("extra_body"):  # provider-specific knobs, e.g. OpenRouter reasoning effort
+            kwargs["extra_body"] = m["extra_body"]
         cli = m.get("transport") == "opencode-cli"
         parse_attempts = 0
         minute_waits = 0
@@ -207,7 +213,7 @@ class Router:
                     resp = await litellm.acompletion(model=mid, messages=messages, **kwargs)
             except opencode_cli.OpenCodeUsageLimit as e:
                 self._log(mid, tier, False, started, 0, self._err_text(e, key))
-                self.usage.mark_exhausted(mid)
+                self.usage.mark_cooldown(mid, OPENCODE_COOLDOWN_S)
                 return None
             except litellm.RateLimitError as e:
                 self._log(mid, tier, False, started, 0, self._err_text(e, key))

@@ -31,7 +31,9 @@ GOLD_DIR = REPO_ROOT / "evals" / "gold"
 MODELS_CFG = REPO_ROOT / "config" / "models.yaml"
 MIN_ACCURACY = 0.90
 MIN_RECALL = 0.80
-TIME_CAP_S = 300.0
+# Per-JD wall-clock allowance; the model's cap is this times the number of gold JDs.
+# Reasoning models answer in 20-60 s, so a flat 5-minute cap cut valid models off mid-run.
+PER_JD_CAP_S = 90.0
 DEFAULT_LIMIT = 20
 
 
@@ -81,10 +83,12 @@ async def evaluate(
     router,
     gold: list[dict],
     *,
-    time_cap: float = TIME_CAP_S,
+    time_cap: float | None = None,
     clock: Callable[[], float] = time.monotonic,
 ) -> AdmissionResult:
     """Run extract() over every gold JD with this router; score validity and accuracy."""
+    if time_cap is None:
+        time_cap = PER_JD_CAP_S * len(gold)
     valid, acc = 0, 0.0
     errors: list[str] = []
     stop: str | None = None  # why the eval is inconclusive
@@ -179,8 +183,10 @@ async def run_admission(
     out_path: Path | None = None,
     router_factory: Callable[[Path, set[str]], object] = _default_factory,
     limit: int = DEFAULT_LIMIT,
-    time_cap: float = TIME_CAP_S,
+    time_cap: float | None = None,
+    models: set[str] | None = None,
 ) -> dict[str, AdmissionResult]:
+    """Evaluate every model of the tier, or only `models` (others keep their prior status)."""
     out_path = out_path or admitted_path()
     cfg = yaml.safe_load(Path(router_cfg).read_text())
     full = load_gold(gold_dir)
@@ -190,6 +196,8 @@ async def run_admission(
     results: dict[str, AdmissionResult] = {}
     for m in cfg[tier]:
         mid = m["id"]
+        if models is not None and mid not in models:
+            continue
         if not model_usable(m):
             results[mid] = AdmissionResult(
                 skipped=True, note=f"{m.get('key_env') or m.get('transport')} unavailable"
@@ -230,11 +238,19 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--config", type=Path, default=MODELS_CFG)
     ap.add_argument("--out", type=Path, default=None)
     ap.add_argument("--limit", type=int, default=DEFAULT_LIMIT)
+    ap.add_argument("--model", action="append", default=None, help="evaluate only this model id")
     args = ap.parse_args(argv)
     out = args.out or admitted_path()
+    models = set(args.model) if args.model else None
+    if models:
+        known = {m["id"] for m in yaml.safe_load(args.config.read_text())[args.tier]}
+        if unknown := models - known:
+            ap.error(f"not in tier {args.tier}: {', '.join(sorted(unknown))}")
     _print_table(
         asyncio.run(
-            run_admission(args.config, args.tier, out_path=out, limit=args.limit)
+            run_admission(
+                args.config, args.tier, out_path=out, limit=args.limit, models=models
+            )
         )
     )
     admitted = json.loads(out.read_text()).get(args.tier, [])

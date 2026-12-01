@@ -500,3 +500,55 @@ def test_models_yaml_opencode_entries():
     assert b.index("opencode/hy4-flash-free") < b.index("openrouter/nvidia/nemotron-3.5-lightning:free")
     assert a.index("gemini/gemini-3.8-flash") < a.index("opencode/deepseek-v4.1-flash-free")
     assert a.index("opencode/big-pickle") < a.index("groq/openai/gpt-oss-120b")
+
+
+async def test_model_extra_body_is_passed_to_provider(tmp_path, monkeypatch):
+    cfg = tmp_path / "models.yaml"
+    m = {"id": "r1", "rpm": 1000, "rpd": 100, "family": "r", "key_env": "K_A1",
+         "extra_body": {"reasoning": {"effort": "low"}}}
+    cfg.write_text(yaml.safe_dump({"A": [], "B": [m]}))
+    seen = {}
+
+    async def fake(model, messages, **kw):
+        seen.update(kw)
+        return _resp('{"v": 1}')
+
+    monkeypatch.setattr(litellm, "acompletion", fake)
+    r = Router(cfg, log_path=tmp_path / "llm.jsonl", sleep=_nosleep)
+    assert (await r.structured("B", "p", Out)).v == 1
+    assert seen["extra_body"] == {"reasoning": {"effort": "low"}}
+
+
+async def test_no_extra_body_unless_configured(tmp_path, monkeypatch):
+    seen = {}
+
+    async def fake(model, messages, **kw):
+        seen.update(kw)
+        return _resp('{"v": 1}')
+
+    monkeypatch.setattr(litellm, "acompletion", fake)
+    await mk(tmp_path).structured("B", "p", Out)
+    assert "extra_body" not in seen
+
+
+def test_cooldown_blocks_then_expires(tmp_path):
+    now = [1000.0]
+    usage = UsageStore(tmp_path / "u.db", clock=lambda: now[0])
+    usage.mark_cooldown("m", 3600)
+    assert usage.is_exhausted("m", 100)
+    now[0] += 3601
+    assert not usage.is_exhausted("m", 100)
+
+
+async def test_opencode_usage_limit_is_a_cooldown_not_a_whole_day(tmp_path, monkeypatch):
+    from jobhunt.llm import router as router_mod
+
+    _fake_opencode(tmp_path, monkeypatch, LIMIT_BODY)
+    now = [1000.0]
+    usage = UsageStore(tmp_path / "u.db", clock=lambda: now[0])
+    r = _oc_router(tmp_path, usage=usage)
+    with pytest.raises(TierExhausted):
+        await r.structured("A", "hi", Out)
+    assert usage.is_exhausted("opencode/m1", 100)
+    now[0] += router_mod.OPENCODE_COOLDOWN_S + 1
+    assert not usage.is_exhausted("opencode/m1", 100)

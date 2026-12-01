@@ -365,3 +365,55 @@ async def test_opencode_cli_model_evaluated_without_key_and_skipped_without_bina
     monkeypatch.setattr("shutil.which", lambda _n: None)
     res = await run_admission(cfg, "B", out_path=tmp_path / "b.json", router_factory=factory)
     assert res["opencode/x"].skipped and len(seen) == 1
+
+
+async def test_default_time_cap_scales_with_gold_size():
+    # a slow-but-valid model (80 s per JD) must finish all 20 JDs under the default cap
+    clock = FakeClock()
+    r = await evaluate(SlowRouter(clock, 80), _gold(), clock=clock)
+    assert not r.inconclusive and r.json_valid_rate == 1.0 and r.admitted
+
+
+async def test_default_time_cap_still_stops_a_hung_model():
+    clock = FakeClock()
+    r = await evaluate(SlowRouter(clock, 200), _gold(), clock=clock)
+    assert r.inconclusive and "time cap" in r.note
+
+
+async def test_models_filter_evaluates_only_named_models(tmp_path, monkeypatch):
+    def m(i):
+        return {"id": i, "rpm": 6000, "rpd": 100, "family": i, "key_env": "K_Q"}
+
+    cfg = tmp_path / "models.yaml"
+    cfg.write_text(yaml.safe_dump({"A": [], "B": [m("keep"), m("pick")]}))
+    monkeypatch.setenv("K_Q", "x")
+    out = tmp_path / "admitted.json"
+    out.write_text(json.dumps({"A": [], "B": ["keep"], "results": {"keep": {"admitted": True}}}))
+    built = []
+
+    def factory(models_cfg, admitted):
+        built.append(admitted)
+        return GoldRouter()
+
+    res = await run_admission(cfg, "B", out_path=out, router_factory=factory, models={"pick"})
+    assert built == [{"pick"}] and set(res) == {"pick"}
+    state = json.loads(out.read_text())
+    assert state["B"] == ["keep", "pick"]  # prior admission of the unevaluated model survives
+    assert state["results"]["keep"] == {"admitted": True}
+
+
+def test_main_rejects_unknown_model(tmp_path):
+    from jobhunt.evals import admission
+
+    with pytest.raises(SystemExit):
+        admission.main(["--tier", "B", "--model", "nope/x", "--out", str(tmp_path / "a.json")])
+
+
+def test_cli_passes_model_filter(monkeypatch):
+    from jobhunt import cli
+    from jobhunt.evals import admission
+
+    got = []
+    monkeypatch.setattr(admission, "main", lambda argv: got.append(argv) or 0)
+    cli.main(["eval", "--tier", "B", "--model", "a/b", "--model", "c/d"])
+    assert got == [["--tier", "B", "--limit", "20", "--model", "a/b", "--model", "c/d"]]
